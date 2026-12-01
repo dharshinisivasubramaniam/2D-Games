@@ -7,6 +7,8 @@
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
   <link rel="stylesheet" href="css/style.css" />
   <script src="js/config.js" defer></script>
+  <script src="js/input.js" defer></script>
+  <script src="js/scene.js" defer></script>
   <script src="js/ui.js" defer></script>
   <script src="js/game.js" defer></script>
   <script src="js/main.js" defer></script>
@@ -132,6 +134,36 @@
         </div>
       </section>
 
+      <!-- Level Complete Overlay -->
+      <section id="level-complete-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Chamber Complete">
+        <div class="modal-card modal-card--compact">
+          <p class="modal-eyebrow">VIADUCT ALIGNED</p>
+          <h2 class="modal-title">CHAMBER COMPLETE</h2>
+          <p id="level-complete-desc" class="modal-desc">Optical pathway stabilized across the chasm.</p>
+          <div class="modal-actions">
+            <button id="btn-next-level" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">NEXT CHAMBER</span>
+            </button>
+            <button id="btn-complete-menu" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="game-over-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Chamber Containment Fault">
+        <div class="modal-card modal-card--compact">
+          <p class="modal-eyebrow">CONTAINMENT FAULT</p>
+          <h2 class="modal-title">CHAMBER RESET</h2>
+          <p id="game-over-desc" class="modal-desc">Vacuum optics alignment failed.</p>
+          <div class="modal-actions">
+            <button id="btn-retry-level" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">RETRY</span>
+            </button>
+            <button id="btn-gameover-menu" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
       <!-- Settings Modal -->
       <section id="settings-modal" class="screen-overlay screen-overlay--modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
         <div class="modal-card">
@@ -183,9 +215,9 @@
 
     <!-- Minimal Footer -->
     <footer class="app-footer">
-      <span id="footer-version" class="footer-version">LASER VIADUCT v0.1.0</span>
+      <span id="footer-version" class="footer-version">LASER VIADUCT v0.2.0</span>
       <span class="footer-sep" aria-hidden="true">&middot;</span>
-      <span class="footer-build">PHASE 01 &mdash; INTERFACE FOUNDATION</span>
+      <span id="footer-phase" class="footer-build">PHASE 02 &mdash; CORE LOOP &amp; ARCHITECTURE</span>
     </footer>
   </div>
 </body>

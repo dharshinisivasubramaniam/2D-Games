@@ -1,20 +1,25 @@
 /**
  * Laser Viaduct — Configuration & Initial State Constants
- * Phase 1: Project Setup and Initial Game Interface
+ * Phase 2: Core Game Loop and Scene Architecture
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.1.0',
-    PHASE_LABEL: 'PHASE 01 — INTERFACE FOUNDATION',
+    VERSION: '0.2.0',
+    PHASE_LABEL: 'PHASE 02 — CORE LOOP & ARCHITECTURE',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
       LOGICAL_HEIGHT: 720,
       GRID_SIZE: 64,
       PARTICLE_COUNT: 32,
+      MAX_DPR: 2,
+    }),
+
+    LOOP: Object.freeze({
+      MAX_DELTA_TIME: 0.05,
     }),
 
     PALETTE: Object.freeze({
@@ -33,9 +38,12 @@
     }),
 
     SCREENS: Object.freeze({
-      MENU: 'menu',
-      GAME: 'game',
-      SETTINGS: 'settings',
+      MAIN_MENU: 'MAIN_MENU',
+      LEVEL_SELECT: 'LEVEL_SELECT',
+      GAMEPLAY: 'GAMEPLAY',
+      PAUSED: 'PAUSED',
+      LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+      GAME_OVER: 'GAME_OVER',
     }),
 
     LEVELS: Object.freeze([
@@ -73,11 +81,12 @@
 
     createInitialState() {
       return {
-        currentScreen: 'menu',
+        currentScreen: 'MAIN_MENU',
         currentLevel: 1,
         unlockedLevels: [1],
         gameStarted: false,
         isPaused: false,
+        isSettingsOpen: false,
         score: 0,
         settings: {
           showGrid: true,

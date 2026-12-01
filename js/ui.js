@@ -1,6 +1,6 @@
 /**
  * Laser Viaduct — UI Controller
- * Manages DOM screens, level cards, HUD telemetry, and settings modal.
+ * Manages DOM screen transitions, level cards, HUD telemetry, and modal overlays.
  */
 (function (global) {
   'use strict';
@@ -21,9 +21,9 @@
       this.config = config;
       this.handlers = handlers;
       this.elements = this.cacheElements();
-      this.settingsOpen = false;
+      this.lastRenderedLevelSignature = '';
       this.bindEvents();
-      this.setFooterVersion();
+      this.setFooterMetadata();
     }
 
     cacheElements() {
@@ -31,13 +31,17 @@
         menuScreen: document.getElementById('menu-screen'),
         gameHud: document.getElementById('game-hud'),
         pauseScreen: document.getElementById('pause-screen'),
+        levelCompleteScreen: document.getElementById('level-complete-screen'),
+        gameOverScreen: document.getElementById('game-over-screen'),
         settingsModal: document.getElementById('settings-modal'),
+        levelSection: document.querySelector('.level-section'),
         levelGrid: document.getElementById('level-grid'),
         unlockedCounter: document.getElementById('unlocked-counter'),
         hudLevel: document.getElementById('hud-level'),
         hudScore: document.getElementById('hud-score'),
         hudChamberTitle: document.getElementById('hud-chamber-title'),
         footerVersion: document.getElementById('footer-version'),
+        footerPhase: document.getElementById('footer-phase'),
         btnPlay: document.getElementById('btn-play'),
         btnSettings: document.getElementById('btn-settings'),
         btnCloseSettings: document.getElementById('btn-close-settings'),
@@ -46,6 +50,10 @@
         btnBackMenu: document.getElementById('btn-back-menu'),
         btnResume: document.getElementById('btn-resume'),
         btnPauseMenu: document.getElementById('btn-pause-menu'),
+        btnNextLevel: document.getElementById('btn-next-level'),
+        btnCompleteMenu: document.getElementById('btn-complete-menu'),
+        btnRetryLevel: document.getElementById('btn-retry-level'),
+        btnGameOverMenu: document.getElementById('btn-gameover-menu'),
         toggleGrid: document.getElementById('toggle-grid'),
         toggleAmbient: document.getElementById('toggle-ambient'),
         toggleAudio: document.getElementById('toggle-audio'),
@@ -60,20 +68,20 @@
       });
 
       el.btnSettings.addEventListener('click', () => {
-        this.openSettings();
+        this.handlers.onSettingsVisibilityChange(true);
       });
 
       el.btnCloseSettings.addEventListener('click', () => {
-        this.closeSettings();
+        this.handlers.onSettingsVisibilityChange(false);
       });
 
       el.btnDoneSettings.addEventListener('click', () => {
-        this.closeSettings();
+        this.handlers.onSettingsVisibilityChange(false);
       });
 
       el.settingsModal.addEventListener('click', (event) => {
         if (event.target === el.settingsModal) {
-          this.closeSettings();
+          this.handlers.onSettingsVisibilityChange(false);
         }
       });
 
@@ -93,6 +101,30 @@
         this.handlers.onReturnToMenu();
       });
 
+      if (el.btnNextLevel) {
+        el.btnNextLevel.addEventListener('click', () => {
+          this.handlers.onNextLevel();
+        });
+      }
+
+      if (el.btnCompleteMenu) {
+        el.btnCompleteMenu.addEventListener('click', () => {
+          this.handlers.onReturnToMenu();
+        });
+      }
+
+      if (el.btnRetryLevel) {
+        el.btnRetryLevel.addEventListener('click', () => {
+          this.handlers.onRetryLevel();
+        });
+      }
+
+      if (el.btnGameOverMenu) {
+        el.btnGameOverMenu.addEventListener('click', () => {
+          this.handlers.onReturnToMenu();
+        });
+      }
+
       el.toggleGrid.addEventListener('change', (event) => {
         this.handlers.onSettingChange('showGrid', event.target.checked);
       });
@@ -104,34 +136,16 @@
       el.toggleAudio.addEventListener('change', (event) => {
         this.handlers.onSettingChange('audioEnabled', event.target.checked);
       });
-
-      document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        if (this.settingsOpen) {
-          this.closeSettings();
-          return;
-        }
-        this.handlers.onEscape();
-      });
     }
 
-    setFooterVersion() {
+    setFooterMetadata() {
       if (this.elements.footerVersion) {
         this.elements.footerVersion.textContent =
           `${this.config.TITLE} v${this.config.VERSION}`;
       }
-    }
-
-    openSettings() {
-      this.settingsOpen = true;
-      this.handlers.onSettingsVisibilityChange(true);
-      this.toggleOverlay(this.elements.settingsModal, true);
-    }
-
-    closeSettings() {
-      this.settingsOpen = false;
-      this.handlers.onSettingsVisibilityChange(false);
-      this.toggleOverlay(this.elements.settingsModal, false);
+      if (this.elements.footerPhase) {
+        this.elements.footerPhase.textContent = this.config.PHASE_LABEL;
+      }
     }
 
     toggleOverlay(element, isVisible) {
@@ -143,6 +157,12 @@
     renderLevels(state) {
       const { levelGrid, unlockedCounter } = this.elements;
       if (!levelGrid) return;
+
+      const signature = `${state.currentLevel}|${state.unlockedLevels.join(',')}`;
+      if (signature === this.lastRenderedLevelSignature) {
+        return;
+      }
+      this.lastRenderedLevelSignature = signature;
 
       levelGrid.innerHTML = '';
 
@@ -194,12 +214,30 @@
     }
 
     sync(state) {
-      const isMenu = state.currentScreen === this.config.SCREENS.MENU;
-      const isGame = state.currentScreen === this.config.SCREENS.GAME;
+      const SCREENS = this.config.SCREENS;
+      const screen = state.currentScreen;
 
-      this.toggleOverlay(this.elements.menuScreen, isMenu);
-      this.toggleOverlay(this.elements.gameHud, isGame);
-      this.toggleOverlay(this.elements.pauseScreen, isGame && state.isPaused);
+      const isMenuVisible =
+        screen === SCREENS.MAIN_MENU || screen === SCREENS.LEVEL_SELECT;
+      const isGameplayHudVisible =
+        screen === SCREENS.GAMEPLAY ||
+        screen === SCREENS.PAUSED ||
+        screen === SCREENS.LEVEL_COMPLETE ||
+        screen === SCREENS.GAME_OVER;
+
+      this.toggleOverlay(this.elements.menuScreen, isMenuVisible);
+      this.toggleOverlay(this.elements.gameHud, isGameplayHudVisible);
+      this.toggleOverlay(this.elements.pauseScreen, screen === SCREENS.PAUSED);
+      this.toggleOverlay(this.elements.levelCompleteScreen, screen === SCREENS.LEVEL_COMPLETE);
+      this.toggleOverlay(this.elements.gameOverScreen, screen === SCREENS.GAME_OVER);
+      this.toggleOverlay(this.elements.settingsModal, state.isSettingsOpen);
+
+      if (this.elements.levelSection) {
+        this.elements.levelSection.classList.toggle(
+          'is-focused',
+          screen === SCREENS.LEVEL_SELECT
+        );
+      }
 
       this.renderLevels(state);
 

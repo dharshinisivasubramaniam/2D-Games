@@ -1,41 +1,58 @@
 /**
  * Laser Viaduct — Application Entry Point
- * Bootstraps configuration, game engine, and UI controller.
+ * Phase 2: Bootstraps InputManager, GameplayScene, GameEngine, and UIController.
  */
 (function (global) {
   'use strict';
 
   function bootstrap() {
     const namespace = global.LaserViaduct || {};
-    const { CONFIG, GameEngine, UIController } = namespace;
+    const { CONFIG, InputManager, GameplayScene, GameEngine, UIController } = namespace;
 
     const canvas = document.getElementById('game-canvas');
-    if (!canvas || !CONFIG || !GameEngine || !UIController) {
-      console.error('Laser Viaduct failed to initialize: missing required modules or canvas element.');
+    if (
+      !canvas ||
+      !CONFIG ||
+      !InputManager ||
+      !GameplayScene ||
+      !GameEngine ||
+      !UIController
+    ) {
+      console.error(
+        'Laser Viaduct failed to initialize: missing required modules or canvas element.'
+      );
       return;
     }
 
-    const engine = new GameEngine(canvas, CONFIG);
+    const inputManager = new InputManager(canvas, CONFIG);
+    const gameplayScene = new GameplayScene(CONFIG);
+    const engine = new GameEngine(canvas, CONFIG, inputManager, gameplayScene);
 
     const ui = new UIController(CONFIG, {
       onPlay: () => engine.startGame(),
       onSelectLevel: (levelId) => engine.selectLevel(levelId),
       onTogglePause: () => engine.togglePause(),
       onReturnToMenu: () => engine.returnToMenu(),
-      onSettingsVisibilityChange: (isOpen) => engine.setSettingsOpen(isOpen),
-      onSettingChange: (key, value) => engine.updateSetting(key, value),
-      onEscape: () => {
-        const current = engine.getState();
-        if (current.currentScreen === CONFIG.SCREENS.GAME) {
-          engine.togglePause();
+      onNextLevel: () => {
+        const state = engine.getState();
+        const nextLevelId = state.currentLevel + 1;
+        if (state.unlockedLevels.includes(nextLevelId)) {
+          engine.startGame(nextLevelId);
+        } else {
+          engine.returnToMenu();
         }
       },
+      onRetryLevel: () => engine.retryLevel(),
+      onSettingsVisibilityChange: (isOpen) => engine.setSettingsOpen(isOpen),
+      onSettingChange: (key, value) => engine.updateSetting(key, value),
     });
 
     engine.init((nextState) => {
       ui.sync(nextState);
     });
 
+    namespace.input = inputManager;
+    namespace.scene = gameplayScene;
     namespace.engine = engine;
     namespace.ui = ui;
   }

@@ -1,0 +1,182 @@
+/**
+ * Laser Viaduct — Input Manager
+ * Unified keyboard and canvas pointer input layer with single-bind protection.
+ */
+(function (global) {
+  'use strict';
+
+  class InputManager {
+    constructor(canvas, config) {
+      this.canvas = canvas;
+      this.config = config;
+      this.isAttached = false;
+      this.escapeHandler = null;
+
+      this.pointer = {
+        x: 0,
+        y: 0,
+        insideCanvas: false,
+        isDown: false,
+        justPressed: false,
+        justReleased: false,
+        button: -1,
+      };
+
+      this.keysDown = new Set();
+      this.justPressedKeys = new Set();
+      this.justReleasedKeys = new Set();
+
+      // Bind handlers once to avoid per-frame or duplicate listener allocations
+      this.onMouseMove = this.handleMouseMove.bind(this);
+      this.onMouseDown = this.handleMouseDown.bind(this);
+      this.onMouseUp = this.handleMouseUp.bind(this);
+      this.onMouseLeave = this.handleMouseLeave.bind(this);
+      this.onKeyDown = this.handleKeyDown.bind(this);
+      this.onKeyUp = this.handleKeyUp.bind(this);
+      this.onWindowBlur = this.handleWindowBlur.bind(this);
+    }
+
+    attach() {
+      if (this.isAttached || !this.canvas) {
+        return;
+      }
+
+      this.canvas.addEventListener('mousemove', this.onMouseMove);
+      this.canvas.addEventListener('mousedown', this.onMouseDown);
+      window.addEventListener('mouseup', this.onMouseUp);
+      this.canvas.addEventListener('mouseleave', this.onMouseLeave);
+      document.addEventListener('keydown', this.onKeyDown);
+      document.addEventListener('keyup', this.onKeyUp);
+      window.addEventListener('blur', this.onWindowBlur);
+
+      this.isAttached = true;
+    }
+
+    detach() {
+      if (!this.isAttached || !this.canvas) {
+        return;
+      }
+
+      this.canvas.removeEventListener('mousemove', this.onMouseMove);
+      this.canvas.removeEventListener('mousedown', this.onMouseDown);
+      window.removeEventListener('mouseup', this.onMouseUp);
+      this.canvas.removeEventListener('mouseleave', this.onMouseLeave);
+      document.removeEventListener('keydown', this.onKeyDown);
+      document.removeEventListener('keyup', this.onKeyUp);
+      window.removeEventListener('blur', this.onWindowBlur);
+
+      this.isAttached = false;
+      this.resetTransientState();
+    }
+
+    destroy() {
+      this.escapeHandler = null;
+      this.detach();
+    }
+
+    setEscapeHandler(handler) {
+      this.escapeHandler = typeof handler === 'function' ? handler : null;
+    }
+
+    updatePointerPosition(clientX, clientY) {
+      if (!this.canvas) return;
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = this.config.CANVAS;
+      const normX = (clientX - rect.left) / rect.width;
+      const normY = (clientY - rect.top) / rect.height;
+
+      this.pointer.x = Math.max(0, Math.min(LOGICAL_WIDTH, normX * LOGICAL_WIDTH));
+      this.pointer.y = Math.max(0, Math.min(LOGICAL_HEIGHT, normY * LOGICAL_HEIGHT));
+      this.pointer.insideCanvas =
+        normX >= 0 && normX <= 1 && normY >= 0 && normY <= 1;
+    }
+
+    handleMouseMove(event) {
+      this.updatePointerPosition(event.clientX, event.clientY);
+    }
+
+    handleMouseDown(event) {
+      this.updatePointerPosition(event.clientX, event.clientY);
+      if (!this.pointer.isDown) {
+        this.pointer.justPressed = true;
+      }
+      this.pointer.isDown = true;
+      this.pointer.button = event.button;
+    }
+
+    handleMouseUp(event) {
+      this.updatePointerPosition(event.clientX, event.clientY);
+      if (this.pointer.isDown) {
+        this.pointer.justReleased = true;
+      }
+      this.pointer.isDown = false;
+      this.pointer.button = event.button;
+    }
+
+    handleMouseLeave() {
+      this.pointer.insideCanvas = false;
+    }
+
+    handleKeyDown(event) {
+      const code = event.code || event.key;
+      if (!this.keysDown.has(code)) {
+        this.justPressedKeys.add(code);
+      }
+      this.keysDown.add(code);
+
+      if (event.key === 'Escape' && !event.repeat && this.escapeHandler) {
+        this.escapeHandler(event);
+      }
+    }
+
+    handleKeyUp(event) {
+      const code = event.code || event.key;
+      if (this.keysDown.has(code)) {
+        this.justReleasedKeys.add(code);
+      }
+      this.keysDown.delete(code);
+    }
+
+    handleWindowBlur() {
+      this.resetTransientState();
+    }
+
+    resetTransientState() {
+      this.pointer.isDown = false;
+      this.pointer.justPressed = false;
+      this.pointer.justReleased = false;
+      this.pointer.button = -1;
+      this.keysDown.clear();
+      this.justPressedKeys.clear();
+      this.justReleasedKeys.clear();
+    }
+
+    endFrame() {
+      this.pointer.justPressed = false;
+      this.pointer.justReleased = false;
+      this.justPressedKeys.clear();
+      this.justReleasedKeys.clear();
+    }
+
+    getPointer() {
+      return this.pointer;
+    }
+
+    isKeyDown(code) {
+      return this.keysDown.has(code);
+    }
+
+    wasKeyJustPressed(code) {
+      return this.justPressedKeys.has(code);
+    }
+
+    wasKeyJustReleased(code) {
+      return this.justReleasedKeys.has(code);
+    }
+  }
+
+  global.LaserViaduct = global.LaserViaduct || {};
+  global.LaserViaduct.InputManager = InputManager;
+})(window);
