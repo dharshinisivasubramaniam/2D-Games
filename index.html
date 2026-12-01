@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LASER VIADUCT — Vacuum Tube Optics Lab</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/config.js" defer></script>
+  <script src="js/ui.js" defer></script>
+  <script src="js/game.js" defer></script>
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+  <!-- Ambient Laboratory Backdrop -->
+  <div class="lab-backdrop" aria-hidden="true">
+    <div class="lab-grid"></div>
+    <div class="lab-glow lab-glow--cyan"></div>
+    <div class="lab-glow lab-glow--tungsten"></div>
+    <div class="lab-glow lab-glow--purple"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Laboratory Telemetry Bar -->
+    <header class="app-header">
+      <div class="brand-badge">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="brand-sector">SECTOR 04 // VACUUM OPTICS FACILITY</span>
+      </div>
+
+      <button
+        id="btn-settings"
+        class="icon-btn"
+        type="button"
+        aria-label="Open Settings"
+        aria-haspopup="dialog"
+        aria-controls="settings-modal"
+        title="Settings"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Central Game Panel -->
+    <main class="game-panel" aria-label="Laser Viaduct Game Viewport">
+      <!-- Corner Laboratory Brackets -->
+      <span class="panel-corner panel-corner--tl" aria-hidden="true"></span>
+      <span class="panel-corner panel-corner--tr" aria-hidden="true"></span>
+      <span class="panel-corner panel-corner--bl" aria-hidden="true"></span>
+      <span class="panel-corner panel-corner--br" aria-hidden="true"></span>
+
+      <!-- HTML5 Canvas Rendering Area -->
+      <div class="canvas-stage">
+        <canvas id="game-canvas" width="1280" height="720">
+          Your browser does not support the HTML5 Canvas element.
+        </canvas>
+      </div>
+
+      <!-- In-Game Minimal HUD Overlay (visible when game screen is active) -->
+      <div id="game-hud" class="hud-overlay is-hidden" aria-hidden="true">
+        <div class="hud-left">
+          <div class="hud-chip">
+            <span class="hud-label">CHAMBER</span>
+            <span id="hud-level" class="hud-value">01</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-value">0000</span>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <span id="hud-chamber-title" class="hud-chamber-title">TUBE ARRAY I</span>
+        </div>
+
+        <div class="hud-right">
+          <button id="btn-pause" class="hud-btn" type="button">Pause</button>
+          <button id="btn-back-menu" class="hud-btn hud-btn--ghost" type="button">Menu</button>
+        </div>
+      </div>
+
+      <!-- Main Menu Screen Overlay -->
+      <section id="menu-screen" class="screen-overlay screen-overlay--menu" aria-label="Main Menu">
+        <div class="menu-card">
+          <div class="title-block">
+            <p class="title-eyebrow">VACUUM TUBE OPTICS LABORATORY</p>
+            <h1 class="game-title">LASER VIADUCT</h1>
+            <p class="title-subtitle">
+              Bridge abyssal laboratory chasms by routing coherent beams across precision angled reflectors.
+            </p>
+          </div>
+
+          <div class="menu-actions">
+            <button id="btn-play" class="play-btn" type="button">
+              <span class="play-btn__glow" aria-hidden="true"></span>
+              <span class="play-btn__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"></path>
+                </svg>
+              </span>
+              <span class="play-btn__text">PLAY</span>
+            </button>
+          </div>
+
+          <div class="level-section" aria-labelledby="level-select-heading">
+            <div class="section-header">
+              <h2 id="level-select-heading" class="section-title">LABORATORY CHAMBERS</h2>
+              <span id="unlocked-counter" class="section-meta">1 / 5 UNLOCKED</span>
+            </div>
+            <div id="level-grid" class="level-grid" role="list">
+              <!-- Populated dynamically by ui.js from CONFIG.LEVELS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pause-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Game Paused">
+        <div class="modal-card modal-card--compact">
+          <p class="modal-eyebrow">SYSTEM STANDBY</p>
+          <h2 class="modal-title">CHAMBER PAUSED</h2>
+          <p class="modal-desc">Optics array is held in vacuum stasis.</p>
+          <div class="modal-actions">
+            <button id="btn-resume" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">RESUME</span>
+            </button>
+            <button id="btn-pause-menu" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Modal -->
+      <section id="settings-modal" class="screen-overlay screen-overlay--modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">SYSTEM CONFIGURATION</p>
+              <h2 id="settings-title" class="modal-title">LAB SETTINGS</h2>
+            </div>
+            <button id="btn-close-settings" class="icon-btn icon-btn--sm" type="button" aria-label="Close Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+
+          <div class="settings-list">
+            <label class="setting-row" for="toggle-grid">
+              <span class="setting-info">
+                <span class="setting-name">Calibration Grid</span>
+                <span class="setting-hint">Display blueprint coordinate lines on the viewport canvas</span>
+              </span>
+              <input id="toggle-grid" class="toggle-input" type="checkbox" checked />
+            </label>
+
+            <label class="setting-row" for="toggle-ambient">
+              <span class="setting-info">
+                <span class="setting-name">Ambient Vacuum Particles</span>
+                <span class="setting-hint">Render subtle floating particulates and tube filament pulses</span>
+              </span>
+              <input id="toggle-ambient" class="toggle-input" type="checkbox" checked />
+            </label>
+
+            <label class="setting-row" for="toggle-audio">
+              <span class="setting-info">
+                <span class="setting-name">Laboratory Acoustics</span>
+                <span class="setting-hint">Reserve audio bus for chamber effects (Phase 2+)</span>
+              </span>
+              <input id="toggle-audio" class="toggle-input" type="checkbox" checked />
+            </label>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-done-settings" class="secondary-btn" type="button">CLOSE</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="app-footer">
+      <span id="footer-version" class="footer-version">LASER VIADUCT v0.1.0</span>
+      <span class="footer-sep" aria-hidden="true">&middot;</span>
+      <span class="footer-build">PHASE 01 &mdash; INTERFACE FOUNDATION</span>
+    </footer>
+  </div>
+</body>
+</html>
