@@ -1,7 +1,7 @@
 /**
  * Laser Viaduct — Gameplay Scene
- * Phase 4: Integrates PuzzleBoard, Entities, and continuous LaserBeam propagation.
- * Note: Receiver activation, bumper dragging, and win/loss progression belong to later phases.
+ * Phase 5: Interactive bumper selection, grid-snapped dragging, placement validation,
+ * 45-degree rotation controls, and immediate laser retracing.
  */
 (function (global) {
   'use strict';
@@ -20,6 +20,25 @@
       this.receiver = null;
       this.bumpers = [];
       this.laser = null;
+
+      this.selectedBumper = null;
+      this.hoveredBumper = null;
+      this.dragState = {
+        active: false,
+        bumper: null,
+        originCol: -1,
+        originRow: -1,
+        offsetX: 0,
+        offsetY: 0,
+        previewX: 0,
+        previewY: 0,
+        targetCol: -1,
+        targetRow: -1,
+        snapX: 0,
+        snapY: 0,
+        isValid: false,
+        reason: 'VALID',
+      };
 
       // Pre-allocated board bounds for ray termination
       this.boardBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -65,9 +84,16 @@
         this.receiver.syncScreenPosition(this.board);
       }
 
+      const animSpeed =
+        (this.config.INTERACTION && this.config.INTERACTION.ROTATION_ANIM_SPEED) || 540;
+
       if (ns.Bumper && Array.isArray(this.levelConfig.bumpers)) {
         for (let i = 0; i < this.levelConfig.bumpers.length; i++) {
-          const bumper = new ns.Bumper(this.levelConfig.bumpers[i]);
+          const bumperOpts = {
+            ...this.levelConfig.bumpers[i],
+            rotationAnimSpeed: animSpeed,
+          };
+          const bumper = new ns.Bumper(bumperOpts);
           bumper.syncScreenPosition(this.board);
           this.bumpers.push(bumper);
           this.entities.push(bumper);
@@ -121,9 +147,7 @@
         this.laser = new ns.LaserBeam(this.config);
       }
 
-      this.syncLaserToEmitter();
-      this.laser.trace(this.bumpers, this.boardBounds);
-      this.lastGeometrySignature = this.computeGeometrySignature();
+      this.retraceLaser();
     }
 
     syncLaserToEmitter() {
@@ -138,14 +162,19 @@
       });
     }
 
+    retraceLaser() {
+      if (!this.laser) return;
+      this.syncLaserToEmitter();
+      this.laser.trace(this.bumpers, this.boardBounds);
+      this.lastGeometrySignature = this.computeGeometrySignature();
+    }
+
     updateLaser(deltaTime) {
       if (!this.laser) return;
 
       const currentSignature = this.computeGeometrySignature();
       if (currentSignature !== this.lastGeometrySignature) {
-        this.syncLaserToEmitter();
-        this.laser.trace(this.bumpers, this.boardBounds);
-        this.lastGeometrySignature = currentSignature;
+        this.retraceLaser();
       }
 
       this.laser.update(deltaTime);
@@ -163,9 +192,250 @@
         return;
       }
       this.laser.reset();
-      this.syncLaserToEmitter();
-      this.laser.trace(this.bumpers, this.boardBounds);
-      this.lastGeometrySignature = this.computeGeometrySignature();
+      this.retraceLaser();
+    }
+
+    /* =========================================================
+       Bumper Selection, Dragging & Rotation
+       ========================================================= */
+    findBumperAtPoint(x, y) {
+      const pad =
+        (this.config.INTERACTION && this.config.INTERACTION.BUMPER_HIT_PADDING) || 8;
+      for (let i = this.bumpers.length - 1; i >= 0; i--) {
+        const bumper = this.bumpers[i];
+        if (bumper.containsPoint(x, y, pad)) {
+          return bumper;
+        }
+      }
+      return null;
+    }
+
+    selectBumper(bumper) {
+      if (this.selectedBumper && this.selectedBumper !== bumper) {
+        this.selectedBumper.isSelected = false;
+      }
+      if (bumper && bumper.isMovable()) {
+        bumper.isSelected = true;
+        this.selectedBumper = bumper;
+      } else {
+        this.selectedBumper = null;
+      }
+    }
+
+    clearSelection() {
+      if (this.selectedBumper) {
+        this.selectedBumper.isSelected = false;
+        this.selectedBumper = null;
+      }
+    }
+
+    beginDrag(bumper, pointerX, pointerY) {
+      if (!bumper || !bumper.isMovable()) return;
+
+      this.selectBumper(bumper);
+      bumper.isDragSource = true;
+
+      this.dragState.active = true;
+      this.dragState.bumper = bumper;
+      this.dragState.originCol = bumper.position.col;
+      this.dragState.originRow = bumper.position.row;
+      this.dragState.offsetX = pointerX - bumper.position.x;
+      this.dragState.offsetY = pointerY - bumper.position.y;
+      this.dragState.previewX = bumper.position.x;
+      this.dragState.previewY = bumper.position.y;
+      this.dragState.targetCol = bumper.position.col;
+      this.dragState.targetRow = bumper.position.row;
+      this.dragState.snapX = bumper.position.x;
+      this.dragState.snapY = bumper.position.y;
+      this.dragState.isValid = true;
+      this.dragState.reason = 'VALID';
+    }
+
+    updateDrag(pointerX, pointerY) {
+      if (!this.dragState.active || !this.dragState.bumper || !this.board) return;
+
+      const ns = global.LaserViaduct || {};
+      const validate = ns.EntityHelpers && ns.EntityHelpers.validateBumperPlacement;
+
+      const previewX = pointerX - this.dragState.offsetX;
+      const previewY = pointerY - this.dragState.offsetY;
+      this.dragState.previewX = previewX;
+      this.dragState.previewY = previewY;
+
+      const hit = this.board.screenToGrid(previewX, previewY);
+      this.dragState.targetCol = hit.col;
+      this.dragState.targetRow = hit.row;
+
+      if (!hit.inside) {
+        this.dragState.isValid = false;
+        this.dragState.reason = 'OUT_OF_BOUNDS';
+        return;
+      }
+
+      const snapCoords = this.board.gridToScreen(hit.col, hit.row);
+      this.dragState.snapX = snapCoords.centerX;
+      this.dragState.snapY = snapCoords.centerY;
+
+      if (typeof validate === 'function') {
+        const result = validate(
+          hit.col,
+          hit.row,
+          this.dragState.bumper,
+          this.board,
+          this.emitter,
+          this.receiver,
+          this.bumpers
+        );
+        this.dragState.isValid = result.valid;
+        this.dragState.reason = result.reason;
+      }
+    }
+
+    commitDrag() {
+      if (!this.dragState.active || !this.dragState.bumper) return;
+
+      const bumper = this.dragState.bumper;
+      const moved =
+        this.dragState.targetCol !== this.dragState.originCol ||
+        this.dragState.targetRow !== this.dragState.originRow;
+
+      if (this.dragState.isValid && moved) {
+        bumper.position.col = this.dragState.targetCol;
+        bumper.position.row = this.dragState.targetRow;
+        bumper.syncScreenPosition(this.board);
+        this.spawnPlacementEffect(bumper.position.x, bumper.position.y);
+        this.retraceLaser();
+      }
+
+      bumper.isDragSource = false;
+      this.dragState.active = false;
+      this.dragState.bumper = null;
+    }
+
+    cancelDrag() {
+      if (!this.dragState.active) return;
+      if (this.dragState.bumper) {
+        this.dragState.bumper.isDragSource = false;
+      }
+      this.dragState.active = false;
+      this.dragState.bumper = null;
+    }
+
+    rotateSelectedBumper(deltaDeg) {
+      if (!this.selectedBumper || !this.selectedBumper.isMovable() || this.dragState.active) {
+        return false;
+      }
+      if (this.selectedBumper.rotateBy(deltaDeg)) {
+        this.spawnPlacementEffect(
+          this.selectedBumper.position.x,
+          this.selectedBumper.position.y
+        );
+        this.retraceLaser();
+        return true;
+      }
+      return false;
+    }
+
+    spawnPlacementEffect(x, y) {
+      const ns = global.LaserViaduct || {};
+      if (!ns.PlacementEffect || !this.board) return;
+      this.effects.push(
+        new ns.PlacementEffect(x, y, this.board.cellSize * 0.42, '34, 211, 238')
+      );
+    }
+
+    handleEscape() {
+      if (this.dragState.active) {
+        this.cancelDrag();
+        this.clearSelection();
+        return true;
+      }
+      if (this.selectedBumper) {
+        this.clearSelection();
+        return true;
+      }
+      return false;
+    }
+
+    handlePointerInteraction(inputManager) {
+      if (!inputManager || !this.board) return;
+
+      const pointer = inputManager.getPointer();
+
+      // Update hovered grid cell
+      if (pointer.insideCanvas) {
+        const hit = this.board.screenToGrid(pointer.x, pointer.y);
+        if (hit.inside) {
+          this.hoveredCell.active = true;
+          this.hoveredCell.col = hit.col;
+          this.hoveredCell.row = hit.row;
+          this.hoveredCell.isChasm = hit.isChasm;
+        } else {
+          this.hoveredCell.active = false;
+          this.hoveredCell.col = -1;
+          this.hoveredCell.row = -1;
+          this.hoveredCell.isChasm = false;
+        }
+      } else {
+        this.hoveredCell.active = false;
+      }
+
+      // Hover state over bumpers when not actively dragging
+      if (!this.dragState.active) {
+        const hitBumper = pointer.insideCanvas
+          ? this.findBumperAtPoint(pointer.x, pointer.y)
+          : null;
+
+        if (this.hoveredBumper && this.hoveredBumper !== hitBumper) {
+          this.hoveredBumper.isHovered = false;
+        }
+        this.hoveredBumper = hitBumper;
+        if (hitBumper) {
+          hitBumper.isHovered = true;
+        }
+
+        if (hitBumper) {
+          inputManager.setCursor(hitBumper.isMovable() ? 'grab' : 'not-allowed');
+        } else {
+          inputManager.setCursor('default');
+        }
+      }
+
+      // Start selection / drag on primary mouse press (using exact mousedown coordinates)
+      if (pointer.justPressed && pointer.button === 0 && pointer.insideCanvas) {
+        const hitBumper = this.findBumperAtPoint(pointer.pressX, pointer.pressY);
+        if (hitBumper && hitBumper.isMovable()) {
+          this.beginDrag(hitBumper, pointer.pressX, pointer.pressY);
+          inputManager.setCursor('grabbing');
+        } else {
+          this.clearSelection();
+        }
+      }
+
+      // Update active drag preview
+      if (this.dragState.active && pointer.isDown) {
+        this.updateDrag(pointer.x, pointer.y);
+        inputManager.setCursor('grabbing');
+      }
+
+      // Commit or revert on mouse release
+      if (this.dragState.active && (pointer.justReleased || !pointer.isDown)) {
+        this.commitDrag();
+        inputManager.setCursor(
+          this.hoveredBumper && this.hoveredBumper.isMovable() ? 'grab' : 'default'
+        );
+      }
+    }
+
+    handleKeyboardInteraction(inputManager) {
+      if (!inputManager || this.dragState.active) return;
+
+      if (this.selectedBumper && inputManager.wasKeyJustPressed('KeyR')) {
+        const step =
+          (this.config.INTERACTION && this.config.INTERACTION.ROTATION_STEP_DEG) || 45;
+        const delta = inputManager.isShiftDown() ? -step : step;
+        this.rotateSelectedBumper(delta);
+      }
     }
 
     handleViewportResize() {
@@ -185,30 +455,24 @@
 
       this.sceneTime += deltaTime;
 
-      if (inputManager && this.board) {
-        const pointer = inputManager.getPointer();
-        if (pointer.insideCanvas) {
-          const hit = this.board.screenToGrid(pointer.x, pointer.y);
-          if (hit.inside) {
-            this.hoveredCell.active = true;
-            this.hoveredCell.col = hit.col;
-            this.hoveredCell.row = hit.row;
-            this.hoveredCell.isChasm = hit.isChasm;
-          } else {
-            this.hoveredCell.active = false;
-            this.hoveredCell.col = -1;
-            this.hoveredCell.row = -1;
-            this.hoveredCell.isChasm = false;
-          }
-        } else {
-          this.hoveredCell.active = false;
-        }
-      }
+      this.handlePointerInteraction(inputManager);
+      this.handleKeyboardInteraction(inputManager);
 
       for (let i = 0; i < this.entities.length; i++) {
         const entity = this.entities[i];
         if (entity && typeof entity.update === 'function') {
           entity.update(deltaTime);
+        }
+      }
+
+      // Update placement confirmation effects and prune finished ones
+      for (let i = this.effects.length - 1; i >= 0; i--) {
+        const effect = this.effects[i];
+        if (effect && typeof effect.update === 'function') {
+          effect.update(deltaTime);
+        }
+        if (effect && effect.finished) {
+          this.effects.splice(i, 1);
         }
       }
 
@@ -220,7 +484,7 @@
       this.board.renderBoard(ctx, {
         showGrid: settings ? settings.showGrid : true,
         ambientEffects: settings ? settings.ambientEffects : true,
-        hoveredCell: this.hoveredCell,
+        hoveredCell: this.dragState.active ? null : this.hoveredCell,
         elapsedTime,
       });
     }
@@ -247,6 +511,45 @@
           effect.render(ctx);
         }
       }
+
+      // Render drag snap highlight and translucent placement preview
+      if (this.dragState.active && this.dragState.bumper && this.board) {
+        const cs = this.board.cellSize;
+        const { targetCol, targetRow, isValid, reason, previewX, previewY, bumper } =
+          this.dragState;
+
+        if (targetCol >= 0 && targetRow >= 0) {
+          const coords = this.board.gridToScreen(targetCol, targetRow);
+          ctx.save();
+          ctx.fillStyle = isValid
+            ? 'rgba(34, 211, 238, 0.14)'
+            : 'rgba(239, 68, 68, 0.16)';
+          ctx.strokeStyle = isValid
+            ? 'rgba(34, 211, 238, 0.85)'
+            : 'rgba(245, 158, 11, 0.9)';
+          ctx.lineWidth = 1.75;
+          if (!isValid) {
+            ctx.setLineDash([5, 4]);
+          }
+          ctx.fillRect(coords.x + 2, coords.y + 2, cs - 4, cs - 4);
+          ctx.strokeRect(coords.x + 2, coords.y + 2, cs - 4, cs - 4);
+          ctx.restore();
+        }
+
+        const drawX = isValid && targetCol >= 0 ? this.dragState.snapX : previewX;
+        const drawY = isValid && targetRow >= 0 ? this.dragState.snapY : previewY;
+        bumper.renderPreview(ctx, drawX, drawY, isValid);
+
+        if (!isValid) {
+          ctx.save();
+          ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillStyle = '#fb923c';
+          ctx.fillText(reason.replace(/_/g, ' '), drawX, drawY - cs * 0.42);
+          ctx.restore();
+        }
+      }
     }
 
     renderHud(ctx) {
@@ -264,12 +567,21 @@
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
       const segCount = this.laser ? this.laser.segments.length : 0;
-      const dimsLabel = `GRID ${this.board.cols}x${this.board.rows}  //  CLASS: ${(this.levelConfig.difficulty || 'STANDARD').toUpperCase()}  //  BEAM SEGMENTS: ${segCount}`;
+      const dimsLabel = `GRID ${this.board.cols}x${this.board.rows}  //  CLASS: ${(this.levelConfig.difficulty || 'STANDARD').toUpperCase()}  //  SEGMENTS: ${segCount}`;
       ctx.fillText(dimsLabel, 28, barY);
 
       // Right calibration telemetry: hovered grid cell readout
       ctx.textAlign = 'right';
-      if (this.hoveredCell.active) {
+      if (this.dragState.active && this.dragState.targetCol >= 0) {
+        const colStr = String(this.dragState.targetCol).padStart(2, '0');
+        const rowStr = String(this.dragState.targetRow).padStart(2, '0');
+        ctx.fillStyle = this.dragState.isValid ? p.cyanElectric : p.tungstenWarm;
+        ctx.fillText(
+          `PLACE [${colStr}, ${rowStr}] // ${this.dragState.isValid ? 'VALID' : this.dragState.reason}`,
+          w - 28,
+          barY
+        );
+      } else if (this.hoveredCell.active) {
         const colStr = String(this.hoveredCell.col).padStart(2, '0');
         const rowStr = String(this.hoveredCell.row).padStart(2, '0');
         const zone = this.hoveredCell.isChasm ? 'CHASM VOID' : 'PLATFORM';
@@ -293,6 +605,12 @@
     }
 
     destroyGameplay() {
+      this.cancelDrag();
+      this.clearSelection();
+      if (this.hoveredBumper) {
+        this.hoveredBumper.isHovered = false;
+        this.hoveredBumper = null;
+      }
       if (this.laser) {
         this.laser.reset();
         this.laser = null;

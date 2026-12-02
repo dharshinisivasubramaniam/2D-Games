@@ -7,8 +7,8 @@
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.4.0',
-    PHASE_LABEL: 'PHASE 04 — LASER PROPAGATION & REFLECTION',
+    VERSION: '0.5.0',
+    PHASE_LABEL: 'PHASE 05 — INTERACTIVE BUMPERS',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -33,6 +33,12 @@
       CORE_WIDTH: 2.5,
       GLOW_WIDTH: 9,
       DEFAULT_COLOR: '#22d3ee',
+    }),
+
+    INTERACTION: Object.freeze({
+      ROTATION_STEP_DEG: 45,
+      ROTATION_ANIM_SPEED: 540,
+      BUMPER_HIT_PADDING: 8,
     }),
 
     LOOP: Object.freeze({

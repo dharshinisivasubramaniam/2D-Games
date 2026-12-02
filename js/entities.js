@@ -251,15 +251,93 @@
     }
   }
 
+  function normalizeAngleDeg(deg) {
+    return ((deg % 360) + 360) % 360;
+  }
+
+  function shortestAngleDelta(fromDeg, toDeg) {
+    return ((toDeg - fromDeg + 540) % 360) - 180;
+  }
+
+  function isPointInRotatedBumper(px, py, bumper, padding) {
+    if (!bumper || !bumper.position) return false;
+    const pad = typeof padding === 'number' ? padding : 8;
+    const rad = ((bumper.rotation || 0) * Math.PI) / 180;
+    const ux = Math.cos(rad);
+    const uy = Math.sin(rad);
+    const vx = -uy;
+    const vy = ux;
+
+    const dx = px - bumper.position.x;
+    const dy = py - bumper.position.y;
+    const localX = dx * ux + dy * uy;
+    const localY = dx * vx + dy * vy;
+
+    const halfW = (bumper.width || 0) * 0.5 + pad;
+    const halfH = (bumper.height || 0) * 0.5 + pad;
+
+    return Math.abs(localX) <= halfW && Math.abs(localY) <= halfH;
+  }
+
+  function validateBumperPlacement(col, row, movingBumper, board, emitter, receiver, bumpers) {
+    if (!board || col < 0 || col >= board.cols || row < 0 || row >= board.rows) {
+      return { valid: false, reason: 'OUT_OF_BOUNDS' };
+    }
+
+    if (typeof board.isChasmCell === 'function' && board.isChasmCell(col, row)) {
+      return { valid: false, reason: 'CHASM' };
+    }
+
+    if (emitter && emitter.position.col === col && emitter.position.row === row) {
+      return { valid: false, reason: 'OCCUPIED' };
+    }
+
+    if (receiver && receiver.position.col === col && receiver.position.row === row) {
+      return { valid: false, reason: 'OCCUPIED' };
+    }
+
+    if (Array.isArray(bumpers)) {
+      for (let i = 0; i < bumpers.length; i++) {
+        const other = bumpers[i];
+        if (other && other !== movingBumper && other.position.col === col && other.position.row === row) {
+          return { valid: false, reason: 'OCCUPIED' };
+        }
+      }
+    }
+
+    return { valid: true, reason: 'VALID' };
+  }
+
   class Bumper {
     constructor(options) {
       const opts = options || {};
       this.position = createPosition(opts.col, opts.row);
       this.cellSize = opts.cellSize || 64;
-      this.width = typeof opts.width === 'number' ? opts.width : this.cellSize * 0.74;
-      this.height = typeof opts.height === 'number' ? opts.height : 10;
-      this.rotation = typeof opts.rotation === 'number' ? opts.rotation : 45;
+      this.width = typeof opts.width === 'number' ? opts.width : this.cellSize * 0.76;
+      this.height = typeof opts.height === 'number' ? opts.height : Math.max(6, Math.round(this.cellSize * 0.12));
+      this.rotation = normalizeAngleDeg(typeof opts.rotation === 'number' ? opts.rotation : 45);
+      this.visualRotation = this.rotation;
+      this.rotationAnimSpeed = opts.rotationAnimSpeed || 540;
       this.type = opts.type || 'fixed';
+
+      this.isSelected = false;
+      this.isHovered = false;
+      this.isDragSource = false;
+      this.selectionPulse = 0;
+    }
+
+    isMovable() {
+      return this.type === 'movable';
+    }
+
+    containsPoint(x, y, padding) {
+      return isPointInRotatedBumper(x, y, this, padding);
+    }
+
+    rotateBy(deltaDeg) {
+      if (!this.isMovable()) return false;
+      this.rotation = normalizeAngleDeg(this.rotation + deltaDeg);
+      return true;
     }
 
     syncScreenPosition(board) {
@@ -272,20 +350,52 @@
       this.height = Math.max(6, Math.round(coords.cellSize * 0.12));
     }
 
-    update() {
-      // Reserved for future bumper rotation/animation states
+    update(deltaTime) {
+      if (this.isSelected) {
+        this.selectionPulse += deltaTime * 3.5;
+      }
+
+      const delta = shortestAngleDelta(this.visualRotation, this.rotation);
+      if (Math.abs(delta) <= 0.1) {
+        this.visualRotation = this.rotation;
+      } else {
+        const maxStep = this.rotationAnimSpeed * deltaTime;
+        if (Math.abs(delta) <= maxStep) {
+          this.visualRotation = this.rotation;
+        } else {
+          this.visualRotation = normalizeAngleDeg(
+            this.visualRotation + Math.sign(delta) * maxStep
+          );
+        }
+      }
     }
 
     render(ctx) {
       if (!ctx) return;
       const { x, y } = this.position;
-      const rad = (this.rotation * Math.PI) / 180;
+      const rad = (this.visualRotation * Math.PI) / 180;
       const halfW = this.width * 0.5;
       const halfH = this.height * 0.5;
-      const isMovable = this.type === 'movable';
+      const isMovable = this.isMovable();
 
       ctx.save();
       ctx.translate(x, y);
+
+      if (this.isDragSource) {
+        ctx.globalAlpha = 0.28;
+      }
+
+      // Hover / Selection turntable ring
+      if (isMovable && (this.isSelected || this.isHovered)) {
+        const ringAlpha = this.isSelected
+          ? 0.55 + 0.2 * Math.sin(this.selectionPulse)
+          : 0.32;
+        ctx.strokeStyle = `rgba(34, 211, 238, ${ringAlpha})`;
+        ctx.lineWidth = this.isSelected ? 1.75 : 1.25;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.cellSize * 0.36, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Precision turntable socket beneath the angled bumper wall
       ctx.strokeStyle = isMovable
@@ -296,15 +406,27 @@
       ctx.arc(0, 0, this.cellSize * 0.3, 0, Math.PI * 2);
       ctx.stroke();
 
+      ctx.save();
       ctx.rotate(rad);
 
+      // Selection or hover rotated outline
+      if (isMovable && (this.isSelected || this.isHovered)) {
+        ctx.strokeStyle = this.isSelected
+          ? 'rgba(34, 211, 238, 0.92)'
+          : 'rgba(56, 189, 248, 0.52)';
+        ctx.lineWidth = this.isSelected ? 1.5 : 1;
+        ctx.strokeRect(-halfW - 4, -halfH - 4, this.width + 8, this.height + 8);
+      }
+
       // Subtle reflective cyan edge aura
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.fillStyle = isMovable && this.isHovered
+        ? 'rgba(34, 211, 238, 0.22)'
+        : 'rgba(34, 211, 238, 0.14)';
       ctx.fillRect(-halfW - 1, -halfH - 2, this.width + 2, this.height + 4);
 
       // Metallic bumper wall body
       ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#64748b';
+      ctx.strokeStyle = isMovable && this.isSelected ? '#38bdf8' : '#64748b';
       ctx.lineWidth = 1.2;
       ctx.fillRect(-halfW, -halfH, this.width, this.height);
       ctx.strokeRect(-halfW, -halfH, this.width, this.height);
@@ -326,11 +448,110 @@
       ctx.fill();
 
       ctx.restore();
+
+      // Subtle rotation degree indicator for selected movable bumper
+      if (this.isSelected && isMovable && !this.isDragSource) {
+        ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+        ctx.fillText(`${Math.round(this.rotation)}°`, 0, -this.cellSize * 0.39);
+      }
+
+      ctx.restore();
+    }
+
+    renderPreview(ctx, previewX, previewY, isValid) {
+      if (!ctx) return;
+      const rad = (this.visualRotation * Math.PI) / 180;
+      const halfW = this.width * 0.5;
+      const halfH = this.height * 0.5;
+
+      ctx.save();
+      ctx.translate(previewX, previewY);
+      ctx.globalAlpha = 0.72;
+
+      // Turntable ring preview
+      ctx.strokeStyle = isValid
+        ? 'rgba(34, 211, 238, 0.7)'
+        : 'rgba(245, 158, 11, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.cellSize * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.rotate(rad);
+
+      ctx.fillStyle = isValid
+        ? 'rgba(34, 211, 238, 0.22)'
+        : 'rgba(239, 68, 68, 0.22)';
+      ctx.strokeStyle = isValid ? '#22d3ee' : '#f59e0b';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-halfW, -halfH, this.width, this.height);
+      ctx.strokeRect(-halfW, -halfH, this.width, this.height);
+
+      ctx.restore();
     }
   }
 
-  global.LaserViaduct = global.LaserViaduct || {};
-  global.LaserViaduct.LaserEmitter = LaserEmitter;
-  global.LaserViaduct.TargetReceiver = TargetReceiver;
-  global.LaserViaduct.Bumper = Bumper;
-})(window);
+  class PlacementEffect {
+    constructor(x, y, radius, color) {
+      this.x = x;
+      this.y = y;
+      this.startRadius = radius * 0.45;
+      this.endRadius = radius * 1.15;
+      this.color = color || '34, 211, 238';
+      this.age = 0;
+      this.duration = 0.35;
+      this.finished = false;
+    }
+
+    update(deltaTime) {
+      this.age += deltaTime;
+      if (this.age >= this.duration) {
+        this.age = this.duration;
+        this.finished = true;
+      }
+    }
+
+    render(ctx) {
+      if (!ctx || this.finished) return;
+      const t = this.age / this.duration;
+      const eased = 1 - Math.pow(1 - t, 2);
+      const r = this.startRadius + (this.endRadius - this.startRadius) * eased;
+      const alpha = (1 - t) * 0.65;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(${this.color}, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 2 * (1 - t * 0.5);
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const exportsObj = {
+    LaserEmitter,
+    TargetReceiver,
+    Bumper,
+    PlacementEffect,
+    normalizeAngleDeg,
+    shortestAngleDelta,
+    isPointInRotatedBumper,
+    validateBumperPlacement,
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exportsObj;
+  }
+
+  if (global) {
+    global.LaserViaduct = global.LaserViaduct || {};
+    global.LaserViaduct.LaserEmitter = LaserEmitter;
+    global.LaserViaduct.TargetReceiver = TargetReceiver;
+    global.LaserViaduct.Bumper = Bumper;
+    global.LaserViaduct.PlacementEffect = PlacementEffect;
+    global.LaserViaduct.EntityHelpers = exportsObj;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -126,6 +126,12 @@
         case SCREENS.LEVEL_COMPLETE:
         case SCREENS.GAME_OVER:
           this.state.isPaused = true;
+          if (this.scene) {
+            this.scene.cancelDrag();
+          }
+          if (this.input) {
+            this.input.setCursor('default');
+          }
           break;
       }
 
@@ -202,8 +208,12 @@
         return;
       }
       this.state.isSettingsOpen = next;
+      if (next && this.scene) {
+        this.scene.cancelDrag();
+      }
       if (this.input) {
         this.input.resetTransientState();
+        this.input.setCursor('default');
       }
       this.notifyStateChange();
     }
@@ -225,6 +235,9 @@
       const SCREENS = this.config.SCREENS;
       switch (this.state.currentScreen) {
         case SCREENS.GAMEPLAY:
+          if (this.scene && this.scene.handleEscape()) {
+            return;
+          }
           this.transitionTo(SCREENS.PAUSED);
           break;
         case SCREENS.PAUSED:

@@ -30,6 +30,7 @@
       return {
         menuScreen: document.getElementById('menu-screen'),
         gameHud: document.getElementById('game-hud'),
+        hudHints: document.getElementById('hud-hints'),
         pauseScreen: document.getElementById('pause-screen'),
         levelCompleteScreen: document.getElementById('level-complete-screen'),
         gameOverScreen: document.getElementById('game-over-screen'),
@@ -227,6 +228,7 @@
 
       this.toggleOverlay(this.elements.menuScreen, isMenuVisible);
       this.toggleOverlay(this.elements.gameHud, isGameplayHudVisible);
+      this.toggleOverlay(this.elements.hudHints, screen === SCREENS.GAMEPLAY);
       this.toggleOverlay(this.elements.pauseScreen, screen === SCREENS.PAUSED);
       this.toggleOverlay(this.elements.levelCompleteScreen, screen === SCREENS.LEVEL_COMPLETE);
       this.toggleOverlay(this.elements.gameOverScreen, screen === SCREENS.GAME_OVER);

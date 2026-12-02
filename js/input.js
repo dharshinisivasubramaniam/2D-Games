@@ -15,6 +15,8 @@
       this.pointer = {
         x: 0,
         y: 0,
+        pressX: 0,
+        pressY: 0,
         insideCanvas: false,
         isDown: false,
         justPressed: false,
@@ -25,6 +27,9 @@
       this.keysDown = new Set();
       this.justPressedKeys = new Set();
       this.justReleasedKeys = new Set();
+      this.modifiers = {
+        shift: false,
+      };
 
       // Bind handlers once to avoid per-frame or duplicate listener allocations
       this.onMouseMove = this.handleMouseMove.bind(this);
@@ -41,7 +46,7 @@
         return;
       }
 
-      this.canvas.addEventListener('mousemove', this.onMouseMove);
+      window.addEventListener('mousemove', this.onMouseMove);
       this.canvas.addEventListener('mousedown', this.onMouseDown);
       window.addEventListener('mouseup', this.onMouseUp);
       this.canvas.addEventListener('mouseleave', this.onMouseLeave);
@@ -57,7 +62,7 @@
         return;
       }
 
-      this.canvas.removeEventListener('mousemove', this.onMouseMove);
+      window.removeEventListener('mousemove', this.onMouseMove);
       this.canvas.removeEventListener('mousedown', this.onMouseDown);
       window.removeEventListener('mouseup', this.onMouseUp);
       this.canvas.removeEventListener('mouseleave', this.onMouseLeave);
@@ -101,6 +106,8 @@
       this.updatePointerPosition(event.clientX, event.clientY);
       if (!this.pointer.isDown) {
         this.pointer.justPressed = true;
+        this.pointer.pressX = this.pointer.x;
+        this.pointer.pressY = this.pointer.y;
       }
       this.pointer.isDown = true;
       this.pointer.button = event.button;
@@ -121,6 +128,7 @@
 
     handleKeyDown(event) {
       const code = event.code || event.key;
+      this.modifiers.shift = Boolean(event.shiftKey);
       if (!this.keysDown.has(code)) {
         this.justPressedKeys.add(code);
       }
@@ -133,6 +141,7 @@
 
     handleKeyUp(event) {
       const code = event.code || event.key;
+      this.modifiers.shift = Boolean(event.shiftKey);
       if (this.keysDown.has(code)) {
         this.justReleasedKeys.add(code);
       }
@@ -148,6 +157,7 @@
       this.pointer.justPressed = false;
       this.pointer.justReleased = false;
       this.pointer.button = -1;
+      this.modifiers.shift = false;
       this.keysDown.clear();
       this.justPressedKeys.clear();
       this.justReleasedKeys.clear();
@@ -168,12 +178,26 @@
       return this.keysDown.has(code);
     }
 
+    isShiftDown() {
+      return (
+        this.modifiers.shift ||
+        this.keysDown.has('ShiftLeft') ||
+        this.keysDown.has('ShiftRight')
+      );
+    }
+
     wasKeyJustPressed(code) {
       return this.justPressedKeys.has(code);
     }
 
     wasKeyJustReleased(code) {
       return this.justReleasedKeys.has(code);
+    }
+
+    setCursor(cursorStyle) {
+      if (this.canvas && this.canvas.style.cursor !== cursorStyle) {
+        this.canvas.style.cursor = cursorStyle;
+      }
     }
   }
 
