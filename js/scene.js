@@ -1,7 +1,7 @@
 /**
- * Laser Viaduct — Gameplay Scene Foundation
- * Phase 2: Extensible scene lifecycle and entity/collider registries.
- * Note: Laser emission, reflection, and collision physics are deferred to later phases.
+ * Laser Viaduct — Gameplay Scene
+ * Phase 3: Integrates PuzzleBoard, LaserEmitter, TargetReceiver, and Bumpers.
+ * Note: Laser beam propagation, reflection physics, and collisions are deferred to later phases.
  */
 (function (global) {
   'use strict';
@@ -13,7 +13,14 @@
       this.isInitialized = false;
       this.sceneTime = 0;
 
-      // Extensible registries for upcoming game objects, colliders, and effects
+      const ns = global.LaserViaduct || {};
+      this.board = ns.PuzzleBoard ? new ns.PuzzleBoard(config) : null;
+
+      this.emitter = null;
+      this.receiver = null;
+      this.bumpers = [];
+
+      // Extensible registries for entities, colliders, and effects
       this.entities = [];
       this.colliders = [];
       this.effects = [];
@@ -23,22 +30,66 @@
         active: false,
         col: -1,
         row: -1,
-        x: 0,
-        y: 0,
-        size: config.CANVAS.GRID_SIZE,
+        isChasm: false,
       };
     }
 
     initializeLevel(levelConfig) {
       this.destroyGameplay();
 
+      const ns = global.LaserViaduct || {};
       this.levelConfig = levelConfig || this.config.LEVELS[0];
       this.sceneTime = 0;
-      this.entities.length = 0;
-      this.colliders.length = 0;
-      this.effects.length = 0;
+
+      if (!this.board && ns.PuzzleBoard) {
+        this.board = new ns.PuzzleBoard(this.config);
+      }
+
+      if (this.board) {
+        this.board.initializeBoard(this.levelConfig);
+      }
+
+      if (ns.LaserEmitter && this.levelConfig.emitter) {
+        this.emitter = new ns.LaserEmitter(this.levelConfig.emitter);
+        this.emitter.syncScreenPosition(this.board);
+      }
+
+      if (ns.TargetReceiver && this.levelConfig.receiver) {
+        this.receiver = new ns.TargetReceiver(this.levelConfig.receiver);
+        this.receiver.syncScreenPosition(this.board);
+      }
+
+      if (ns.Bumper && Array.isArray(this.levelConfig.bumpers)) {
+        for (let i = 0; i < this.levelConfig.bumpers.length; i++) {
+          const bumper = new ns.Bumper(this.levelConfig.bumpers[i]);
+          bumper.syncScreenPosition(this.board);
+          this.bumpers.push(bumper);
+          this.entities.push(bumper);
+        }
+      }
+
+      if (this.emitter) {
+        this.entities.push(this.emitter);
+      }
+      if (this.receiver) {
+        this.entities.push(this.receiver);
+      }
+
       this.hoveredCell.active = false;
+      this.hoveredCell.col = -1;
+      this.hoveredCell.row = -1;
+      this.hoveredCell.isChasm = false;
       this.isInitialized = true;
+    }
+
+    handleViewportResize() {
+      if (!this.isInitialized || !this.board) return;
+      this.board.computeLayoutMetrics();
+      for (let i = 0; i < this.entities.length; i++) {
+        if (typeof this.entities[i].syncScreenPosition === 'function') {
+          this.entities[i].syncScreenPosition(this.board);
+        }
+      }
     }
 
     updateGameplay(deltaTime, inputManager) {
@@ -46,24 +97,26 @@
 
       this.sceneTime += deltaTime;
 
-      // Track laboratory grid cursor cell cleanly for upcoming interactive placement
-      if (inputManager) {
+      if (inputManager && this.board) {
         const pointer = inputManager.getPointer();
         if (pointer.insideCanvas) {
-          const cellSize = this.hoveredCell.size;
-          const col = Math.floor(pointer.x / cellSize);
-          const row = Math.floor(pointer.y / cellSize);
-          this.hoveredCell.active = true;
-          this.hoveredCell.col = col;
-          this.hoveredCell.row = row;
-          this.hoveredCell.x = col * cellSize;
-          this.hoveredCell.y = row * cellSize;
+          const hit = this.board.screenToGrid(pointer.x, pointer.y);
+          if (hit.inside) {
+            this.hoveredCell.active = true;
+            this.hoveredCell.col = hit.col;
+            this.hoveredCell.row = hit.row;
+            this.hoveredCell.isChasm = hit.isChasm;
+          } else {
+            this.hoveredCell.active = false;
+            this.hoveredCell.col = -1;
+            this.hoveredCell.row = -1;
+            this.hoveredCell.isChasm = false;
+          }
         } else {
           this.hoveredCell.active = false;
         }
       }
 
-      // Extensible update loop for registered scene entities
       for (let i = 0; i < this.entities.length; i++) {
         const entity = this.entities[i];
         if (entity && typeof entity.update === 'function') {
@@ -72,22 +125,19 @@
       }
     }
 
+    renderEnvironment(ctx, settings, elapsedTime) {
+      if (!this.isInitialized || !this.board) return;
+      this.board.renderBoard(ctx, {
+        showGrid: settings ? settings.showGrid : true,
+        ambientEffects: settings ? settings.ambientEffects : true,
+        hoveredCell: this.hoveredCell,
+        elapsedTime,
+      });
+    }
+
     renderGameplay(ctx) {
       if (!this.isInitialized) return;
 
-      // Subtle blueprint calibration cell highlight when cursor is over the chamber floor
-      if (this.hoveredCell.active) {
-        const { x, y, size } = this.hoveredCell;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.24)';
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.04)';
-        ctx.lineWidth = 1;
-        ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
-        ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
-        ctx.restore();
-      }
-
-      // Extensible render pass for registered gameplay objects
       for (let i = 0; i < this.entities.length; i++) {
         const entity = this.entities[i];
         if (entity && typeof entity.render === 'function') {
@@ -108,49 +158,57 @@
     }
 
     renderHud(ctx) {
-      if (!this.isInitialized || !this.levelConfig) return;
+      if (!this.isInitialized || !this.levelConfig || !this.board) return;
 
       const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h } = this.config.CANVAS;
+      const p = this.config.PALETTE;
+      const barY = h - 22;
 
       ctx.save();
-      ctx.textAlign = 'center';
+      ctx.font = '500 11px "JetBrains Mono", Consolas, monospace';
       ctx.textBaseline = 'middle';
 
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(w * 0.5 - 195, h * 0.5 - 42, 390, 84);
+      // Left calibration telemetry: board dimensions & difficulty
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+      const dimsLabel = `GRID ${this.board.cols}x${this.board.rows}  //  CLASS: ${(this.levelConfig.difficulty || 'STANDARD').toUpperCase()}`;
+      ctx.fillText(dimsLabel, 28, barY);
 
-      ctx.fillStyle = 'rgba(16, 23, 38, 0.72)';
-      ctx.fillRect(w * 0.5 - 195, h * 0.5 - 42, 390, 84);
+      // Right calibration telemetry: hovered grid cell readout
+      ctx.textAlign = 'right';
+      if (this.hoveredCell.active) {
+        const colStr = String(this.hoveredCell.col).padStart(2, '0');
+        const rowStr = String(this.hoveredCell.row).padStart(2, '0');
+        const zone = this.hoveredCell.isChasm ? 'CHASM VOID' : 'PLATFORM';
+        ctx.fillStyle = this.hoveredCell.isChasm ? p.tungstenWarm : p.cyanElectric;
+        ctx.fillText(`CELL [${colStr}, ${rowStr}] // ${zone}`, w - 28, barY);
+      } else {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.fillText('CELL [--, --] // STANDBY', w - 28, barY);
+      }
 
-      ctx.font = '600 13px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = this.config.PALETTE.cyanElectric;
-      ctx.fillText(
-        `${this.levelConfig.code} // ${this.levelConfig.name.toUpperCase()}`,
-        w * 0.5,
-        h * 0.5 - 12
-      );
-
-      ctx.font = '400 11px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-      ctx.fillText(
-        'SCENE ARCHITECTURE READY — AWAITING PHASE 03 OPTICS',
-        w * 0.5,
-        h * 0.5 + 14
-      );
       ctx.restore();
     }
 
     resetGameplay() {
       if (!this.isInitialized) return;
+      if (this.board) {
+        this.board.resetBoard();
+      }
       this.initializeLevel(this.levelConfig);
     }
 
     destroyGameplay() {
+      this.emitter = null;
+      this.receiver = null;
+      this.bumpers.length = 0;
       this.entities.length = 0;
       this.colliders.length = 0;
       this.effects.length = 0;
       this.hoveredCell.active = false;
+      this.hoveredCell.col = -1;
+      this.hoveredCell.row = -1;
+      this.hoveredCell.isChasm = false;
       this.sceneTime = 0;
       this.isInitialized = false;
     }
