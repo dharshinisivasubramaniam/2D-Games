@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
   <link rel="stylesheet" href="css/style.css" />
   <script src="js/config.js" defer></script>
+  <script src="js/storage.js" defer></script>
   <script src="js/input.js" defer></script>
   <script src="js/board.js" defer></script>
   <script src="js/entities.js" defer></script>
@@ -31,6 +32,12 @@
       <div class="brand-badge">
         <span class="status-dot" aria-hidden="true"></span>
         <span class="brand-sector">SECTOR 04 // VACUUM OPTICS FACILITY</span>
+      </div>
+
+      <div id="progress-hud" class="progress-hud" aria-label="Laboratory Progress">
+        <span id="hud-progress-completed" class="progress-hud__item">COMPLETED: 0 / 5</span>
+        <span class="progress-hud__sep" aria-hidden="true">//</span>
+        <span id="hud-progress-chamber" class="progress-hud__item progress-hud__item--accent">CURRENT CHAMBER: CH-01</span>
       </div>
 
       <button
@@ -154,16 +161,21 @@
 
       <!-- Level Complete Overlay -->
       <section id="level-complete-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Chamber Complete">
-        <div class="modal-card modal-card--complete">
+        <div id="complete-modal-card" class="modal-card modal-card--complete">
           <div class="complete-header">
-            <p class="modal-eyebrow complete-eyebrow">VIADUCT ALIGNED</p>
-            <h2 class="modal-title">CHAMBER COMPLETE</h2>
+            <p id="complete-eyebrow" class="modal-eyebrow complete-eyebrow">VIADUCT ALIGNED</p>
+            <h2 id="complete-title" class="modal-title">CHAMBER COMPLETE</h2>
             <p id="complete-chamber-label" class="complete-chamber">CH-01 // Tube Array I</p>
           </div>
 
           <div class="complete-status-pill" role="status">
             <span class="hud-status-dot" aria-hidden="true"></span>
             <span id="complete-status-text">COMPLETED // OPTICAL LINK STABILIZED</span>
+          </div>
+
+          <div id="complete-unlock-banner" class="complete-unlock-banner is-hidden" aria-live="polite">
+            <span id="complete-unlock-tag" class="complete-unlock-banner__tag">CHAMBER UNLOCKED</span>
+            <span id="complete-unlock-text" class="complete-unlock-banner__text">CH-02 // Vacuum Relay</span>
           </div>
 
           <div class="complete-stats" role="list" aria-label="Chamber Performance Telemetry">
@@ -182,11 +194,9 @@
           </div>
 
           <div class="modal-actions complete-actions">
-            <button id="btn-replay-level" class="play-btn play-btn--compact" type="button">
-              <span class="play-btn__text">REPLAY</span>
-            </button>
-            <button id="btn-next-level" class="secondary-btn is-disabled-placeholder" type="button" disabled aria-disabled="true" title="Available in next phase">
-              NEXT CHAMBER
+            <button id="btn-replay-level" class="secondary-btn" type="button">REPLAY</button>
+            <button id="btn-next-level" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">NEXT CHAMBER</span>
             </button>
             <button id="btn-complete-menu" class="secondary-btn" type="button">MAIN MENU</button>
           </div>
@@ -250,8 +260,24 @@
             </label>
           </div>
 
-          <div class="modal-footer">
+          <div class="modal-footer modal-footer--split">
+            <button id="btn-reset-progress" class="danger-btn" type="button">RESET PROGRESS</button>
             <button id="btn-done-settings" class="secondary-btn" type="button">CLOSE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Reset Progress Confirmation Modal -->
+      <section id="reset-confirm-modal" class="screen-overlay screen-overlay--modal screen-overlay--top is-hidden" role="dialog" aria-modal="true" aria-labelledby="reset-confirm-title" aria-hidden="true">
+        <div class="modal-card modal-card--compact">
+          <p class="modal-eyebrow reset-eyebrow">DATA INTEGRITY WARNING</p>
+          <h2 id="reset-confirm-title" class="modal-title">RESET SAVED PROGRESS?</h2>
+          <p class="modal-desc">
+            This will lock CH-02 through CH-05 and clear all saved chamber completions and best scores.
+          </p>
+          <div class="modal-actions">
+            <button id="btn-confirm-reset" class="danger-btn danger-btn--solid" type="button">CONFIRM RESET</button>
+            <button id="btn-cancel-reset" class="secondary-btn" type="button">CANCEL</button>
           </div>
         </div>
       </section>

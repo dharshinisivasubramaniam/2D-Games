@@ -16,6 +16,11 @@
     '<circle cx="12" cy="12" r="4"></circle>' +
     '</svg>';
 
+  const COMPLETED_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<polyline points="20 6 9 17 4 12"></polyline>' +
+    '</svg>';
+
   class UIController {
     constructor(config, handlers) {
       this.config = config;
@@ -43,11 +48,22 @@
         hudChamberTitle: document.getElementById('hud-chamber-title'),
         hudTargetStatus: document.getElementById('hud-target-status'),
         hudTargetText: document.getElementById('hud-target-text'),
+        hudProgressCompleted: document.getElementById('hud-progress-completed'),
+        hudProgressChamber: document.getElementById('hud-progress-chamber'),
+        completeEyebrow: document.getElementById('complete-eyebrow'),
+        completeTitle: document.getElementById('complete-title'),
         completeChamberLabel: document.getElementById('complete-chamber-label'),
         completeStatusText: document.getElementById('complete-status-text'),
+        completeUnlockBanner: document.getElementById('complete-unlock-banner'),
+        completeUnlockTag: document.getElementById('complete-unlock-tag'),
+        completeUnlockText: document.getElementById('complete-unlock-text'),
         completeFinalScore: document.getElementById('complete-final-score'),
         completeMoves: document.getElementById('complete-moves'),
         completeRotations: document.getElementById('complete-rotations'),
+        resetConfirmModal: document.getElementById('reset-confirm-modal'),
+        btnResetProgress: document.getElementById('btn-reset-progress'),
+        btnConfirmReset: document.getElementById('btn-confirm-reset'),
+        btnCancelReset: document.getElementById('btn-cancel-reset'),
         footerVersion: document.getElementById('footer-version'),
         footerPhase: document.getElementById('footer-phase'),
         btnPlay: document.getElementById('btn-play'),
@@ -118,8 +134,40 @@
 
       if (el.btnNextLevel) {
         el.btnNextLevel.addEventListener('click', () => {
-          if (!el.btnNextLevel.disabled) {
+          if (!el.btnNextLevel.disabled && this.handlers.onNextLevel) {
             this.handlers.onNextLevel();
+          }
+        });
+      }
+
+      if (el.btnResetProgress) {
+        el.btnResetProgress.addEventListener('click', () => {
+          if (this.handlers.onResetConfirmChange) {
+            this.handlers.onResetConfirmChange(true);
+          }
+        });
+      }
+
+      if (el.btnConfirmReset) {
+        el.btnConfirmReset.addEventListener('click', () => {
+          if (this.handlers.onConfirmResetProgress) {
+            this.handlers.onConfirmResetProgress();
+          }
+        });
+      }
+
+      if (el.btnCancelReset) {
+        el.btnCancelReset.addEventListener('click', () => {
+          if (this.handlers.onResetConfirmChange) {
+            this.handlers.onResetConfirmChange(false);
+          }
+        });
+      }
+
+      if (el.resetConfirmModal) {
+        el.resetConfirmModal.addEventListener('click', (event) => {
+          if (event.target === el.resetConfirmModal && this.handlers.onResetConfirmChange) {
+            this.handlers.onResetConfirmChange(false);
           }
         });
       }
@@ -175,7 +223,12 @@
       const { levelGrid, unlockedCounter } = this.elements;
       if (!levelGrid) return;
 
-      const signature = `${state.currentLevel}|${state.unlockedLevels.join(',')}`;
+      const completedLevels = Array.isArray(state.completedLevels) ? state.completedLevels : [];
+      const bestScores = state.bestScores || {};
+      const bestScoreKey = this.config.LEVELS.map(
+        (l) => `${l.id}:${bestScores[String(l.id)] || 0}`
+      ).join(',');
+      const signature = `${state.currentLevel}|${state.unlockedLevels.join(',')}|${completedLevels.join(',')}|${bestScoreKey}`;
       if (signature === this.lastRenderedLevelSignature) {
         return;
       }
@@ -185,7 +238,9 @@
 
       this.config.LEVELS.forEach((level) => {
         const isUnlocked = state.unlockedLevels.includes(level.id);
+        const isCompleted = completedLevels.includes(level.id);
         const isSelected = state.currentLevel === level.id;
+        const bestScore = bestScores[String(level.id)] || 0;
 
         const button = document.createElement('button');
         button.type = 'button';
@@ -199,25 +254,43 @@
           button.setAttribute('aria-disabled', 'true');
           button.setAttribute('aria-label', `${level.code} ${level.name} (Locked)`);
         } else {
-          button.setAttribute('aria-label', `${level.code} ${level.name}`);
+          button.setAttribute(
+            'aria-label',
+            `${level.code} ${level.name}${isCompleted ? ' (Completed)' : ''}`
+          );
           if (isSelected) {
             button.classList.add('is-selected');
+          }
+          if (isCompleted) {
+            button.classList.add('is-completed');
           }
           button.addEventListener('click', () => {
             this.handlers.onSelectLevel(level.id);
           });
         }
 
+        const badgeIcon = !isUnlocked
+          ? LOCK_ICON_SVG
+          : (isCompleted ? COMPLETED_ICON_SVG : UNLOCKED_ICON_SVG);
+        const statusLabel = !isUnlocked
+          ? 'Locked'
+          : (isCompleted ? 'Completed' : 'Unlocked');
+        const scoreLabel = bestScore > 0 ? `BEST ${String(bestScore).padStart(4, '0')}` : '';
+
         button.innerHTML = `
           <div class="level-card__top">
             <span class="level-card__code">${level.code}</span>
             <span class="level-card__badge" aria-hidden="true">
-              ${isUnlocked ? UNLOCKED_ICON_SVG : LOCK_ICON_SVG}
+              ${badgeIcon}
             </span>
           </div>
           <div>
             <div class="level-card__name">${level.name}</div>
-            <div class="level-card__sub">${isUnlocked ? level.subtitle : 'Locked'}</div>
+            <div class="level-card__sub">${statusLabel}</div>
+            <div class="level-card__meta">
+              <span>${level.difficulty || ''}</span>
+              ${scoreLabel ? `<span class="level-card__score">${scoreLabel}</span>` : ''}
+            </div>
           </div>
         `;
 
@@ -249,6 +322,7 @@
       this.toggleOverlay(this.elements.levelCompleteScreen, screen === SCREENS.LEVEL_COMPLETE);
       this.toggleOverlay(this.elements.gameOverScreen, screen === SCREENS.GAME_OVER);
       this.toggleOverlay(this.elements.settingsModal, state.isSettingsOpen);
+      this.toggleOverlay(this.elements.resetConfirmModal, Boolean(state.isResetConfirmOpen));
 
       if (this.elements.levelSection) {
         this.elements.levelSection.classList.toggle(
@@ -272,6 +346,17 @@
       if (this.elements.hudChamberTitle && activeLevel) {
         this.elements.hudChamberTitle.textContent =
           `${activeLevel.code} // ${activeLevel.name}`;
+      }
+      if (this.elements.hudProgressCompleted) {
+        const total = this.config.LEVELS.length;
+        const done = Array.isArray(state.completedLevels)
+          ? state.completedLevels.length
+          : (state.totalCompleted || 0);
+        this.elements.hudProgressCompleted.textContent = `COMPLETED: ${done} / ${total}`;
+      }
+      if (this.elements.hudProgressChamber && activeLevel) {
+        this.elements.hudProgressChamber.textContent =
+          `CURRENT CHAMBER: ${activeLevel.code}`;
       }
 
       const isTargetConnected = Boolean(state.targetConnected);
@@ -298,13 +383,62 @@
         this.elements.btnSettings.disabled = isCompletedLock;
       }
 
+      const lastLevelId =
+        this.config.LEVELS[this.config.LEVELS.length - 1]
+          ? this.config.LEVELS[this.config.LEVELS.length - 1].id
+          : 5;
+      const isFinalChamber = state.currentLevel === lastLevelId;
+      const nextLevelId = state.currentLevel + 1;
+      const nextLevelCfg = this.config.LEVELS.find((lvl) => lvl.id === nextLevelId);
+      const hasUnlockedNext = Boolean(
+        nextLevelCfg &&
+        Array.isArray(state.unlockedLevels) &&
+        state.unlockedLevels.includes(nextLevelId)
+      );
+
+      if (this.elements.completeEyebrow) {
+        this.elements.completeEyebrow.textContent = isFinalChamber
+          ? 'ALL CHAMBERS ALIGNED'
+          : 'VIADUCT ALIGNED';
+      }
+      if (this.elements.completeTitle) {
+        this.elements.completeTitle.textContent = isFinalChamber
+          ? 'GAME COMPLETED'
+          : 'CHAMBER COMPLETE';
+      }
       if (this.elements.completeChamberLabel && activeLevel) {
         this.elements.completeChamberLabel.textContent =
           `${activeLevel.code} // ${activeLevel.name}`;
       }
       if (this.elements.completeStatusText) {
-        this.elements.completeStatusText.textContent =
-          'COMPLETED // OPTICAL LINK STABILIZED';
+        this.elements.completeStatusText.textContent = isFinalChamber
+          ? 'FACILITY NETWORK OPERATIONAL // ALL 5 CHAMBERS COMPLETE'
+          : 'COMPLETED // OPTICAL LINK STABILIZED';
+      }
+      if (this.elements.completeUnlockBanner) {
+        const tagEl = this.elements.completeUnlockTag;
+        if (isFinalChamber) {
+          this.elements.completeUnlockBanner.classList.remove('is-hidden');
+          this.elements.completeUnlockBanner.classList.add('is-victory');
+          if (tagEl) tagEl.textContent = 'FINAL VICTORY';
+          if (this.elements.completeUnlockText) {
+            this.elements.completeUnlockText.textContent =
+              'Vacuum optics viaduct fully calibrated across Sector 04.';
+          }
+        } else if (state.newlyUnlockedLevel) {
+          const unlockedCfg = this.config.LEVELS.find(
+            (lvl) => lvl.id === state.newlyUnlockedLevel
+          );
+          this.elements.completeUnlockBanner.classList.remove('is-hidden', 'is-victory');
+          if (tagEl) tagEl.textContent = 'CHAMBER UNLOCKED';
+          if (this.elements.completeUnlockText && unlockedCfg) {
+            this.elements.completeUnlockText.textContent =
+              `${unlockedCfg.code} // ${unlockedCfg.name}`;
+          }
+        } else {
+          this.elements.completeUnlockBanner.classList.add('is-hidden');
+          this.elements.completeUnlockBanner.classList.remove('is-victory');
+        }
       }
       if (this.elements.completeFinalScore) {
         this.elements.completeFinalScore.textContent =
@@ -317,8 +451,16 @@
         this.elements.completeRotations.textContent = String(state.successfulRotations || 0);
       }
       if (this.elements.btnNextLevel) {
-        this.elements.btnNextLevel.disabled = true;
-        this.elements.btnNextLevel.setAttribute('aria-disabled', 'true');
+        if (isFinalChamber) {
+          this.elements.btnNextLevel.style.display = 'none';
+          this.elements.btnNextLevel.disabled = true;
+          this.elements.btnNextLevel.setAttribute('aria-disabled', 'true');
+        } else {
+          this.elements.btnNextLevel.style.display = '';
+          this.elements.btnNextLevel.disabled = !hasUnlockedNext;
+          this.elements.btnNextLevel.setAttribute('aria-disabled', String(!hasUnlockedNext));
+          this.elements.btnNextLevel.classList.toggle('is-disabled-placeholder', !hasUnlockedNext);
+        }
       }
 
       this.elements.toggleGrid.checked = state.settings.showGrid;

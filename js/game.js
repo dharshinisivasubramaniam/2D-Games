@@ -7,14 +7,20 @@
   'use strict';
 
   class GameEngine {
-    constructor(canvas, config, inputManager, gameplayScene) {
+    constructor(canvas, config, inputManager, gameplayScene, progressManager) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.config = config;
       this.input = inputManager || null;
       this.scene = gameplayScene || null;
 
+      const ns = global.LaserViaduct || {};
+      this.progressManager =
+        progressManager ||
+        (ns.ProgressManager ? new ns.ProgressManager(config) : null);
+
       this.state = config.createInitialState();
+      this.hydrateProgressState(true);
       this.validScreens = new Set(Object.values(config.SCREENS));
 
       this.particles = this.createAmbientParticles();
@@ -78,8 +84,31 @@
       return {
         ...this.state,
         unlockedLevels: [...this.state.unlockedLevels],
+        completedLevels: [...this.state.completedLevels],
+        bestScores: { ...this.state.bestScores },
         settings: { ...this.state.settings },
       };
+    }
+
+    hydrateProgressState(setCurrentToLastPlayed) {
+      if (!this.progressManager) return;
+      const p = this.progressManager.getProgress();
+      this.state.unlockedLevels = [...p.unlockedLevels];
+      this.state.completedLevels = [...p.completedLevels];
+      this.state.bestScores = { ...p.bestScores };
+      this.state.totalCompleted = p.totalCompleted;
+      this.state.gameCompleted = p.gameCompleted;
+      this.state.lastPlayedLevel = p.lastPlayedLevel;
+      if (setCurrentToLastPlayed) {
+        this.state.currentLevel = p.lastPlayedLevel || 1;
+      }
+    }
+
+    isLevelUnlocked(levelId) {
+      if (this.progressManager) {
+        return this.progressManager.isLevelUnlocked(levelId);
+      }
+      return this.state.unlockedLevels.includes(levelId);
     }
 
     notifyStateChange() {
@@ -124,6 +153,8 @@
           this.state.finalScore = 0;
           this.state.successfulMoves = 0;
           this.state.successfulRotations = 0;
+          this.state.newlyUnlockedLevel = null;
+          this.state.isNewBestScore = false;
           this.state.score = initialScore;
           if (this.scene) {
             this.scene.destroyGameplay();
@@ -178,11 +209,16 @@
     }
 
     selectLevel(levelId) {
-      if (!this.state.unlockedLevels.includes(levelId)) {
-        return;
+      if (!this.isLevelUnlocked(levelId)) {
+        return false;
       }
       this.state.currentLevel = levelId;
+      this.state.lastPlayedLevel = levelId;
+      if (this.progressManager) {
+        this.progressManager.setLastPlayedLevel(levelId);
+      }
       this.notifyStateChange();
+      return true;
     }
 
     openLevelSelect() {
@@ -191,11 +227,18 @@
 
     startGame(levelId) {
       const targetLevel = levelId || this.state.currentLevel;
-      if (!this.state.unlockedLevels.includes(targetLevel)) {
-        return;
+      if (!this.isLevelUnlocked(targetLevel)) {
+        return false;
       }
       this.state.currentLevel = targetLevel;
+      this.state.lastPlayedLevel = targetLevel;
+      this.state.newlyUnlockedLevel = null;
+      this.state.isNewBestScore = false;
       this.state.isSettingsOpen = false;
+      this.state.isResetConfirmOpen = false;
+      if (this.progressManager) {
+        this.progressManager.setLastPlayedLevel(targetLevel);
+      }
       if (this.scene) {
         this.scene.initializeLevel(this.getActiveLevelConfig());
       }
@@ -206,11 +249,24 @@
         this.syncGameplayTelemetry(true);
         this.transitionTo(this.config.SCREENS.GAMEPLAY);
       }
+      return true;
+    }
+
+    goToNextLevel() {
+      const nextLevelId = this.state.currentLevel + 1;
+      const exists = this.config.LEVELS.some((lvl) => lvl.id === nextLevelId);
+      if (!exists || !this.isLevelUnlocked(nextLevelId)) {
+        return false;
+      }
+      return this.startGame(nextLevelId);
     }
 
     retryLevel() {
       this.state.isPaused = false;
       this.state.isSettingsOpen = false;
+      this.state.isResetConfirmOpen = false;
+      this.state.newlyUnlockedLevel = null;
+      this.state.isNewBestScore = false;
       if (this.scene) {
         this.scene.resetGameplay();
       }
@@ -296,7 +352,50 @@
     completeLevel() {
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
         this.syncGameplayTelemetry(true);
+        if (this.progressManager) {
+          const res = this.progressManager.completeLevel(
+            this.state.currentLevel,
+            this.state.finalScore
+          );
+          this.hydrateProgressState(false);
+          this.state.newlyUnlockedLevel = res.unlockedNextLevelId;
+          this.state.isNewBestScore = res.isNewBest;
+        }
         this.transitionTo(this.config.SCREENS.LEVEL_COMPLETE);
+      }
+    }
+
+    setResetConfirmOpen(isOpen) {
+      const next = Boolean(isOpen);
+      if (this.state.isResetConfirmOpen === next) {
+        return;
+      }
+      this.state.isResetConfirmOpen = next;
+      this.notifyStateChange();
+    }
+
+    resetSavedProgress() {
+      if (this.progressManager) {
+        this.progressManager.resetProgress();
+        this.hydrateProgressState(true);
+      } else {
+        this.state.currentLevel = 1;
+        this.state.unlockedLevels = [1];
+        this.state.completedLevels = [];
+        this.state.bestScores = {};
+        this.state.totalCompleted = 0;
+        this.state.gameCompleted = false;
+        this.state.lastPlayedLevel = 1;
+      }
+      this.state.newlyUnlockedLevel = null;
+      this.state.isNewBestScore = false;
+      this.state.isResetConfirmOpen = false;
+      this.state.isSettingsOpen = false;
+
+      if (this.state.currentScreen !== this.config.SCREENS.MAIN_MENU) {
+        this.transitionTo(this.config.SCREENS.MAIN_MENU);
+      } else {
+        this.notifyStateChange();
       }
     }
 
@@ -319,6 +418,9 @@
       if (this.state.isSettingsOpen === next) {
         return;
       }
+      if (!next) {
+        this.state.isResetConfirmOpen = false;
+      }
       this.state.isSettingsOpen = next;
       if (next && this.scene) {
         this.scene.cancelDrag();
@@ -339,6 +441,10 @@
     }
 
     handleEscapeKey() {
+      if (this.state.isResetConfirmOpen) {
+        this.setResetConfirmOpen(false);
+        return;
+      }
       if (this.state.isSettingsOpen) {
         this.setSettingsOpen(false);
         return;

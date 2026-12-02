@@ -1,13 +1,20 @@
 /**
  * Laser Viaduct — Application Entry Point
- * Phase 2: Bootstraps InputManager, GameplayScene, GameEngine, and UIController.
+ * Phase 8: Bootstraps ProgressManager, InputManager, GameplayScene, GameEngine, and UIController.
  */
 (function (global) {
   'use strict';
 
   function bootstrap() {
     const namespace = global.LaserViaduct || {};
-    const { CONFIG, InputManager, GameplayScene, GameEngine, UIController } = namespace;
+    const {
+      CONFIG,
+      ProgressManager,
+      InputManager,
+      GameplayScene,
+      GameEngine,
+      UIController,
+    } = namespace;
 
     const canvas = document.getElementById('game-canvas');
     if (
@@ -24,9 +31,16 @@
       return;
     }
 
+    const progressManager = ProgressManager ? new ProgressManager(CONFIG) : null;
     const inputManager = new InputManager(canvas, CONFIG);
     const gameplayScene = new GameplayScene(CONFIG);
-    const engine = new GameEngine(canvas, CONFIG, inputManager, gameplayScene);
+    const engine = new GameEngine(
+      canvas,
+      CONFIG,
+      inputManager,
+      gameplayScene,
+      progressManager
+    );
 
     const ui = new UIController(CONFIG, {
       onPlay: () => engine.startGame(),
@@ -34,23 +48,22 @@
       onTogglePause: () => engine.togglePause(),
       onReturnToMenu: () => engine.returnToMenu(),
       onNextLevel: () => {
-        const state = engine.getState();
-        const nextLevelId = state.currentLevel + 1;
-        if (state.unlockedLevels.includes(nextLevelId)) {
-          engine.startGame(nextLevelId);
-        } else {
+        if (!engine.goToNextLevel()) {
           engine.returnToMenu();
         }
       },
       onRetryLevel: () => engine.retryLevel(),
       onSettingsVisibilityChange: (isOpen) => engine.setSettingsOpen(isOpen),
       onSettingChange: (key, value) => engine.updateSetting(key, value),
+      onResetConfirmChange: (isOpen) => engine.setResetConfirmOpen(isOpen),
+      onConfirmResetProgress: () => engine.resetSavedProgress(),
     });
 
     engine.init((nextState) => {
       ui.sync(nextState);
     });
 
+    namespace.progress = progressManager;
     namespace.input = inputManager;
     namespace.scene = gameplayScene;
     namespace.engine = engine;

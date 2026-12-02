@@ -157,6 +157,34 @@ body {
   color: var(--text-secondary);
 }
 
+.progress-hud {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(16, 23, 38, 0.78);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.11em;
+}
+
+.progress-hud__item {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.progress-hud__item--accent {
+  color: var(--cyan-electric);
+}
+
+.progress-hud__sep {
+  color: var(--text-muted);
+}
+
 /* Icon Button (Settings / Close) */
 .icon-btn {
   display: inline-flex;
@@ -763,6 +791,39 @@ body {
   text-transform: uppercase;
 }
 
+.level-card__meta {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.level-card__score {
+  color: var(--tungsten-warm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.level-card.is-completed:not(.is-locked) {
+  border-color: rgba(34, 211, 238, 0.42);
+  background: linear-gradient(165deg, rgba(16, 32, 52, 0.92), rgba(14, 21, 36, 0.92));
+}
+
+.level-card.is-completed:not(.is-locked) .level-card__badge {
+  color: var(--cyan-electric);
+}
+
+.level-card.is-completed:not(.is-locked) .level-card__sub {
+  color: rgba(34, 211, 238, 0.85);
+}
+
 .level-card:not(.is-locked):hover {
   transform: translateY(-2px);
   border-color: var(--border-cyan);
@@ -878,6 +939,100 @@ body {
 .complete-status-pill .hud-status-dot {
   background: var(--cyan-electric);
   box-shadow: 0 0 8px rgba(34, 211, 238, 0.85);
+}
+
+@keyframes unlockBannerPulse {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.complete-unlock-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(14, 34, 54, 0.72);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.14);
+  animation: unlockBannerPulse 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.complete-unlock-banner.is-hidden {
+  display: none;
+}
+
+.complete-unlock-banner.is-victory {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(28, 22, 14, 0.78);
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.16);
+}
+
+.complete-unlock-banner__tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--cyan-electric);
+}
+
+.complete-unlock-banner.is-victory .complete-unlock-banner__tag {
+  color: var(--tungsten-warm);
+}
+
+.complete-unlock-banner__text {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-primary);
+}
+
+.screen-overlay--top {
+  z-index: 12;
+}
+
+.modal-footer--split {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.reset-eyebrow {
+  color: var(--tungsten-warm);
+}
+
+.danger-btn {
+  padding: 9px 16px;
+  border-radius: var(--radius-btn);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(34, 20, 12, 0.65);
+  color: var(--tungsten-warm);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.danger-btn:hover {
+  border-color: var(--tungsten-warm);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+
+.danger-btn--solid {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: var(--tungsten-warm);
+  font-weight: 600;
 }
 
 .complete-stats {
@@ -1116,6 +1271,10 @@ body {
    Responsive Breakpoints
    ========================================================= */
 @media (max-width: 900px) {
+  .progress-hud {
+    display: none;
+  }
+
   .app-shell {
     padding: 14px 16px;
   }

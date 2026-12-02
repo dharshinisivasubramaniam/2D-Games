@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 7: Completion, scoring, receiver detection, and 5-level configurations.
+ * Phase 8: Five-level progression, persistent save config, completion, and scoring.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.7.0',
-    PHASE_LABEL: 'PHASE 07 — PUZZLE COMPLETION & SUCCESS SYSTEM',
+    VERSION: '0.8.0',
+    PHASE_LABEL: 'PHASE 08 — LEVEL PROGRESSION & PERSISTENT PROGRESS',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -54,6 +54,11 @@
       MOVE_POINTS: 50,
       ROTATION_POINTS: 25,
       COMPLETION_BONUS: 500,
+    }),
+
+    STORAGE: Object.freeze({
+      PROGRESS_KEY: 'laser_viaduct_progress_v1',
+      SAVE_VERSION: 1,
     }),
 
     INTERACTION: Object.freeze({
@@ -237,9 +242,17 @@
         currentScreen: 'MAIN_MENU',
         currentLevel: 1,
         unlockedLevels: [1],
+        completedLevels: [],
+        bestScores: {},
+        totalCompleted: 0,
+        gameCompleted: false,
+        lastPlayedLevel: 1,
+        newlyUnlockedLevel: null,
+        isNewBestScore: false,
         gameStarted: false,
         isPaused: false,
         isSettingsOpen: false,
+        isResetConfirmOpen: false,
         targetConnected: false,
         levelCompleted: false,
         completionTriggered: false,
