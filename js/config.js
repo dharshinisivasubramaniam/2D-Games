@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 3: Laboratory Puzzle Board and 5-Level Layout Foundation
+ * Phase 6: Receiver detection settings and 5-level laboratory configurations.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.5.0',
-    PHASE_LABEL: 'PHASE 05 — INTERACTIVE BUMPERS',
+    VERSION: '0.6.0',
+    PHASE_LABEL: 'PHASE 06 — TARGET DETECTION & RECEIVER ACTIVATION',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -33,6 +33,14 @@
       CORE_WIDTH: 2.5,
       GLOW_WIDTH: 9,
       DEFAULT_COLOR: '#22d3ee',
+    }),
+
+    RECEIVER: Object.freeze({
+      HOUSING_RADIUS_RATIO: 0.34,
+      APERTURE_RADIUS_RATIO: 0.22,
+      DEFAULT_ANGULAR_TOLERANCE_DEG: 15,
+      ACTIVATION_SPEED: 4.5,
+      DEACTIVATION_SPEED: 6.0,
     }),
 
     INTERACTION: Object.freeze({
@@ -82,12 +90,18 @@
         difficulty: 'Calibration',
         board: Object.freeze({ rows: 5, cols: 9 }),
         emitter: Object.freeze({ col: 1, row: 3, direction: 'UP' }),
-        receiver: Object.freeze({ col: 7, row: 3 }),
+        receiver: Object.freeze({
+          col: 7,
+          row: 3,
+          orientation: 'UP',
+          acceptedDirection: 'DOWN',
+          angularTolerance: 15,
+        }),
         chasmRegions: Object.freeze([
           Object.freeze({ col: 3, row: 0, width: 3, height: 5 }),
         ]),
         bumpers: Object.freeze([
-          Object.freeze({ col: 1, row: 1, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 1, row: 1, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 7, row: 1, rotation: 45, type: 'fixed' }),
         ]),
       }),
@@ -99,14 +113,20 @@
         difficulty: 'Standard',
         board: Object.freeze({ rows: 6, cols: 10 }),
         emitter: Object.freeze({ col: 0, row: 4, direction: 'RIGHT' }),
-        receiver: Object.freeze({ col: 9, row: 4 }),
+        receiver: Object.freeze({
+          col: 9,
+          row: 4,
+          orientation: 'UP',
+          acceptedDirection: 'DOWN',
+          angularTolerance: 15,
+        }),
         chasmRegions: Object.freeze([
           Object.freeze({ col: 2, row: 0, width: 2, height: 6 }),
           Object.freeze({ col: 6, row: 0, width: 2, height: 6 }),
         ]),
         bumpers: Object.freeze([
           Object.freeze({ col: 4, row: 4, rotation: 135, type: 'fixed' }),
-          Object.freeze({ col: 4, row: 1, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 5, row: 1, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 9, row: 1, rotation: 45, type: 'fixed' }),
         ]),
       }),
@@ -118,15 +138,21 @@
         difficulty: 'Intermediate',
         board: Object.freeze({ rows: 7, cols: 11 }),
         emitter: Object.freeze({ col: 1, row: 5, direction: 'UP' }),
-        receiver: Object.freeze({ col: 9, row: 6 }),
+        receiver: Object.freeze({
+          col: 9,
+          row: 6,
+          orientation: 'UP',
+          acceptedDirection: 'DOWN',
+          angularTolerance: 15,
+        }),
         chasmRegions: Object.freeze([
           Object.freeze({ col: 2, row: 1, width: 3, height: 5 }),
           Object.freeze({ col: 6, row: 1, width: 3, height: 5 }),
         ]),
         bumpers: Object.freeze([
-          Object.freeze({ col: 1, row: 0, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 1, row: 0, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 5, row: 0, rotation: 45, type: 'fixed' }),
-          Object.freeze({ col: 5, row: 3, rotation: 45, type: 'movable' }),
+          Object.freeze({ col: 5, row: 4, rotation: 135, type: 'movable' }),
           Object.freeze({ col: 9, row: 3, rotation: 45, type: 'fixed' }),
         ]),
       }),
@@ -138,7 +164,13 @@
         difficulty: 'Advanced',
         board: Object.freeze({ rows: 7, cols: 12 }),
         emitter: Object.freeze({ col: 1, row: 2, direction: 'RIGHT' }),
-        receiver: Object.freeze({ col: 10, row: 5 }),
+        receiver: Object.freeze({
+          col: 10,
+          row: 5,
+          orientation: 'UP',
+          acceptedDirection: 'DOWN',
+          angularTolerance: 15,
+        }),
         chasmRegions: Object.freeze([
           Object.freeze({ col: 3, row: 0, width: 2, height: 5 }),
           Object.freeze({ col: 5, row: 2, width: 2, height: 2 }),
@@ -146,8 +178,8 @@
         ]),
         bumpers: Object.freeze([
           Object.freeze({ col: 2, row: 2, rotation: 45, type: 'fixed' }),
-          Object.freeze({ col: 2, row: 5, rotation: 45, type: 'movable' }),
-          Object.freeze({ col: 6, row: 5, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 2, row: 5, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 5, row: 5, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 6, row: 1, rotation: 135, type: 'fixed' }),
           Object.freeze({ col: 10, row: 1, rotation: 45, type: 'fixed' }),
         ]),
@@ -160,7 +192,13 @@
         difficulty: 'Master',
         board: Object.freeze({ rows: 8, cols: 12 }),
         emitter: Object.freeze({ col: 0, row: 3, direction: 'RIGHT' }),
-        receiver: Object.freeze({ col: 10, row: 7 }),
+        receiver: Object.freeze({
+          col: 10,
+          row: 7,
+          orientation: 'UP',
+          acceptedDirection: 'DOWN',
+          angularTolerance: 15,
+        }),
         chasmRegions: Object.freeze([
           Object.freeze({ col: 2, row: 1, width: 2, height: 6 }),
           Object.freeze({ col: 5, row: 0, width: 2, height: 3 }),
@@ -169,9 +207,9 @@
         ]),
         bumpers: Object.freeze([
           Object.freeze({ col: 4, row: 3, rotation: 135, type: 'fixed' }),
-          Object.freeze({ col: 4, row: 0, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 4, row: 0, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 7, row: 0, rotation: 45, type: 'fixed' }),
-          Object.freeze({ col: 7, row: 4, rotation: 45, type: 'movable' }),
+          Object.freeze({ col: 7, row: 3, rotation: 135, type: 'movable' }),
           Object.freeze({ col: 10, row: 4, rotation: 45, type: 'fixed' }),
         ]),
       }),
@@ -185,6 +223,7 @@
         gameStarted: false,
         isPaused: false,
         isSettingsOpen: false,
+        targetConnected: false,
         score: 0,
         settings: {
           showGrid: true,
@@ -195,6 +234,12 @@
     },
   });
 
-  global.LaserViaduct = global.LaserViaduct || {};
-  global.LaserViaduct.CONFIG = CONFIG;
-})(window);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = CONFIG;
+  }
+
+  if (global) {
+    global.LaserViaduct = global.LaserViaduct || {};
+    global.LaserViaduct.CONFIG = CONFIG;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

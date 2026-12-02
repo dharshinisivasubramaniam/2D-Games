@@ -1,0 +1,77 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magma Bobbin - Lava Rush</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+  <main class="game">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">🧵</div>
+        <div>
+          <h1>MAGMA <span>BOBBIN</span></h1>
+          <p>THE LAVA RUSH ADVENTURE</p>
+        </div>
+      </div>
+      <button id="restart">↻ RESTART</button>
+    </header>
+
+    <section class="hud">
+      <div class="hud-item">
+        <small>LEVEL</small>
+        <strong id="level">01</strong>
+      </div>
+      <div class="hud-item">
+        <small>THREAD CRYSTALS</small>
+        <strong id="score">0 / 6</strong>
+      </div>
+      <div class="hud-item">
+        <small>THREAD SPOOL</small>
+        <strong id="spool">0%</strong>
+      </div>
+      <div class="hud-item">
+        <small>TIME</small>
+        <strong id="timer">45</strong>
+      </div>
+    </section>
+
+    <section class="game-area">
+      <canvas id="gameCanvas" width="900" height="550"></canvas>
+      <div class="game-message" id="message">
+        🔥 Collect the glowing thread crystals!
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="instructions">
+        <h2>GUIDE YOUR BOBBIN</h2>
+        <p>Switch between the three paths. Collect thread and avoid the lava hazards!</p>
+      </div>
+      <div class="buttons">
+        <button id="left">◀</button>
+        <button id="right">▶</button>
+      </div>
+    </section>
+
+    <div class="keyboard">
+      USE <kbd>←</kbd> <kbd>→</kbd> OR <kbd>A</kbd> <kbd>D</kbd> TO MOVE
+    </div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="result-card">
+      <div id="resultIcon">🧵</div>
+      <h1 id="resultTitle">LEVEL COMPLETE!</h1>
+      <p id="resultText">Your bobbin has collected enough thread.</p>
+      <button id="nextButton">CONTINUE →</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

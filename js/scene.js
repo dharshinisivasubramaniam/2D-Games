@@ -1,7 +1,7 @@
 /**
  * Laser Viaduct — Gameplay Scene
- * Phase 5: Interactive bumper selection, grid-snapped dragging, placement validation,
- * 45-degree rotation controls, and immediate laser retracing.
+ * Phase 6: Interactive bumper manipulation, continuous laser retracing,
+ * and accurate laser-to-receiver detection & activation.
  */
 (function (global) {
   'use strict';
@@ -80,8 +80,18 @@
       }
 
       if (ns.TargetReceiver && this.levelConfig.receiver) {
-        this.receiver = new ns.TargetReceiver(this.levelConfig.receiver);
+        const rxCfg = (this.config && this.config.RECEIVER) || {};
+        const receiverOpts = {
+          housingRadiusRatio: rxCfg.HOUSING_RADIUS_RATIO,
+          apertureRadiusRatio: rxCfg.APERTURE_RADIUS_RATIO,
+          angularTolerance: rxCfg.DEFAULT_ANGULAR_TOLERANCE_DEG,
+          activationSpeed: rxCfg.ACTIVATION_SPEED,
+          deactivationSpeed: rxCfg.DEACTIVATION_SPEED,
+          ...this.levelConfig.receiver,
+        };
+        this.receiver = new ns.TargetReceiver(receiverOpts);
         this.receiver.syncScreenPosition(this.board);
+        this.resetReceiver();
       }
 
       const animSpeed =
@@ -129,6 +139,9 @@
       if (this.emitter) {
         sig += `|E:${this.emitter.position.x.toFixed(2)},${this.emitter.position.y.toFixed(2)},${this.emitter.rotation.toFixed(5)},${this.emitter.active}`;
       }
+      if (this.receiver) {
+        sig += `|R:${this.receiver.position.x.toFixed(2)},${this.receiver.position.y.toFixed(2)},${this.receiver.orientationAngle.toFixed(5)},${this.receiver.angularTolerance},${this.receiver.cellSize}`;
+      }
       for (let i = 0; i < this.bumpers.length; i++) {
         const b = this.bumpers[i];
         sig += `|B${i}:${b.position.x.toFixed(2)},${b.position.y.toFixed(2)},${b.width.toFixed(2)},${b.height.toFixed(2)},${b.rotation.toFixed(3)}`;
@@ -140,6 +153,7 @@
       const ns = global.LaserViaduct || {};
       if (!ns.LaserBeam || !this.emitter) {
         this.laser = null;
+        this.deactivateReceiver();
         return;
       }
 
@@ -148,6 +162,13 @@
       }
 
       this.retraceLaser();
+    }
+
+    setEmitterDirection(direction) {
+      if (!this.emitter) return false;
+      this.emitter.setDirection(direction);
+      this.retraceLaser();
+      return true;
     }
 
     syncLaserToEmitter() {
@@ -167,6 +188,69 @@
       this.syncLaserToEmitter();
       this.laser.trace(this.bumpers, this.boardBounds);
       this.lastGeometrySignature = this.computeGeometrySignature();
+      this.updateReceiverState();
+    }
+
+    /* =========================================================
+       Receiver Detection & Activation (Phase 06)
+       ========================================================= */
+    checkReceiverIntersection() {
+      if (!this.laser || !this.receiver) return null;
+      const ns = global.LaserViaduct || {};
+      const fn =
+        ns.ReceiverSystem && ns.ReceiverSystem.checkReceiverIntersection;
+      if (typeof fn === 'function') {
+        return fn(this.laser.segments, this.receiver);
+      }
+      return null;
+    }
+
+    validateReceiverEntry(intersection) {
+      if (!this.receiver || !intersection) {
+        return { valid: false, reason: 'NO_INTERSECTION', angleDeg: Infinity };
+      }
+      const ns = global.LaserViaduct || {};
+      const fn = ns.ReceiverSystem && ns.ReceiverSystem.validateReceiverEntry;
+      if (typeof fn === 'function') {
+        return fn(intersection, this.receiver);
+      }
+      return { valid: false, reason: 'MISSING_VALIDATOR', angleDeg: Infinity };
+    }
+
+    activateReceiver(hitInfo) {
+      if (!this.receiver) return false;
+      this.receiver.activateReceiver(hitInfo);
+      return true;
+    }
+
+    deactivateReceiver() {
+      if (!this.receiver) return false;
+      this.receiver.deactivateReceiver();
+      return true;
+    }
+
+    resetReceiver() {
+      if (!this.receiver) return false;
+      this.receiver.resetReceiver();
+      return true;
+    }
+
+    isReceiverConnected() {
+      return Boolean(this.receiver && this.receiver.isConnected && this.receiver.active);
+    }
+
+    updateReceiverState() {
+      if (!this.receiver) return false;
+      const intersection = this.checkReceiverIntersection();
+      if (intersection) {
+        const entry = this.validateReceiverEntry(intersection);
+        if (entry && entry.valid) {
+          this.activateReceiver(intersection);
+          return true;
+        }
+      }
+      this.deactivateReceiver();
+      return false;
     }
 
     updateLaser(deltaTime) {
@@ -597,6 +681,7 @@
 
     resetGameplay() {
       if (!this.isInitialized) return;
+      this.resetReceiver();
       if (this.board) {
         this.board.resetBoard();
       }
@@ -615,6 +700,7 @@
         this.laser.reset();
         this.laser = null;
       }
+      this.resetReceiver();
       this.emitter = null;
       this.receiver = null;
       this.bumpers.length = 0;
@@ -631,6 +717,12 @@
     }
   }
 
-  global.LaserViaduct = global.LaserViaduct || {};
-  global.LaserViaduct.GameplayScene = GameplayScene;
-})(window);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { GameplayScene };
+  }
+
+  if (global) {
+    global.LaserViaduct = global.LaserViaduct || {};
+    global.LaserViaduct.GameplayScene = GameplayScene;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

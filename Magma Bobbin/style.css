@@ -1,0 +1,292 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 22px;
+  background: #211b29;
+  color: #fff2df;
+  font-family: 'Nunito', sans-serif;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.game {
+  max-width: 1050px;
+  margin: auto;
+  padding: 22px;
+  border: 1px solid #57404a;
+  border-radius: 25px;
+  background: #302532;
+  box-shadow: 0 20px 60px #09060c80;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  display: grid;
+  place-items: center;
+  width: 53px;
+  height: 53px;
+  border-radius: 17px;
+  background: #573c48;
+  font-size: 27px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.brand h1 span {
+  color: #ffae64;
+}
+
+.brand p {
+  margin: 3px 0 0;
+  color: #c09ca1;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+#restart {
+  padding: 11px 17px;
+  border: 0;
+  border-radius: 12px;
+  background: #4b3948;
+  color: #ffcf9b;
+  font-weight: 900;
+}
+
+.hud {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.hud-item {
+  padding: 13px;
+  border: 1px solid #57444f;
+  border-radius: 13px;
+  background: #392d3b;
+}
+
+.hud-item small {
+  display: block;
+  margin-bottom: 5px;
+  color: #c4a6a5;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.hud-item strong {
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffe0b8;
+}
+
+.game-area {
+  position: relative;
+  overflow: hidden;
+  border: 4px solid #694b4c;
+  border-radius: 18px;
+  background: #321e2c;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.game-message {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 17px;
+  border: 1px solid #ffffff50;
+  border-radius: 30px;
+  background: #291d2be8;
+  color: #ffd09a;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-top: 19px;
+}
+
+.instructions h2 {
+  margin: 0 0 3px;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.instructions p {
+  margin: 0;
+  color: #c09ca1;
+  font-size: 12px;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.buttons button {
+  width: 58px;
+  height: 49px;
+  border: 0;
+  border-radius: 14px;
+  background: #e98b50;
+  color: #351e27;
+  font-size: 23px;
+  box-shadow: 0 4px 0 #a95035;
+}
+
+.buttons button:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.keyboard {
+  margin-top: 17px;
+  color: #b7989d;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+kbd {
+  display: inline-block;
+  margin: 0 3px;
+  padding: 4px 7px;
+  border: 1px solid #70535a;
+  border-radius: 5px;
+  background: #41303d;
+  color: #ffe0b8;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  background: #100b16dc;
+}
+
+.overlay.show {
+  display: flex;
+}
+
+.result-card {
+  width: min(400px, 100%);
+  padding: 36px 25px;
+  border: 1px solid #78565b;
+  border-radius: 24px;
+  background: #392b39;
+  text-align: center;
+  box-shadow: 0 20px 60px #0008;
+}
+
+#resultIcon {
+  font-size: 57px;
+}
+
+.result-card h1 {
+  margin: 13px 0 7px;
+  font-size: 25px;
+  font-weight: 900;
+}
+
+.result-card p {
+  color: #c5a9a9;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.result-card button {
+  width: 100%;
+  margin-top: 17px;
+  padding: 15px;
+  border: 0;
+  border-radius: 12px;
+  background: #f0a05c;
+  color: #351e27;
+  font-weight: 900;
+}
+
+@media(max-width: 600px) {
+  body {
+    padding: 8px;
+  }
+
+  .game {
+    padding: 12px;
+  }
+
+  .brand h1 {
+    font-size: 15px;
+  }
+
+  .brand p {
+    font-size: 8px;
+  }
+
+  .hud {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .buttons {
+    width: 100%;
+  }
+
+  .buttons button {
+    flex: 1;
+  }
+
+  .game-message {
+    top: 7px;
+    font-size: 10px;
+    padding: 7px 10px;
+  }
+}

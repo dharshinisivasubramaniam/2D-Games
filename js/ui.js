@@ -41,6 +41,8 @@
         hudLevel: document.getElementById('hud-level'),
         hudScore: document.getElementById('hud-score'),
         hudChamberTitle: document.getElementById('hud-chamber-title'),
+        hudTargetStatus: document.getElementById('hud-target-status'),
+        hudTargetText: document.getElementById('hud-target-text'),
         footerVersion: document.getElementById('footer-version'),
         footerPhase: document.getElementById('footer-phase'),
         btnPlay: document.getElementById('btn-play'),
@@ -256,6 +258,17 @@
       if (this.elements.hudChamberTitle && activeLevel) {
         this.elements.hudChamberTitle.textContent =
           `${activeLevel.code} // ${activeLevel.name}`;
+      }
+
+      const isTargetConnected = Boolean(state.targetConnected);
+      if (this.elements.hudTargetStatus) {
+        this.elements.hudTargetStatus.classList.toggle('is-connected', isTargetConnected);
+        this.elements.hudTargetStatus.classList.toggle('is-disconnected', !isTargetConnected);
+      }
+      if (this.elements.hudTargetText) {
+        this.elements.hudTargetText.textContent = isTargetConnected
+          ? 'TARGET: CONNECTED'
+          : 'TARGET: DISCONNECTED';
       }
 
       this.elements.toggleGrid.checked = state.settings.showGrid;

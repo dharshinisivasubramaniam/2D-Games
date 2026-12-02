@@ -107,6 +107,7 @@
         case SCREENS.LEVEL_SELECT:
           this.state.gameStarted = false;
           this.state.isPaused = false;
+          this.state.targetConnected = false;
           if (this.scene) {
             this.scene.destroyGameplay();
           }
@@ -119,6 +120,7 @@
           if (this.scene && (!this.scene.isInitialized || previousScreen !== SCREENS.PAUSED)) {
             this.scene.initializeLevel(levelConfig);
           }
+          this.syncReceiverHudState(true);
           break;
         }
 
@@ -167,14 +169,42 @@
       if (this.scene) {
         this.scene.initializeLevel(this.getActiveLevelConfig());
       }
-      this.transitionTo(this.config.SCREENS.GAMEPLAY);
+      if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
+        this.syncReceiverHudState(true);
+        this.notifyStateChange();
+      } else {
+        this.syncReceiverHudState(true);
+        this.transitionTo(this.config.SCREENS.GAMEPLAY);
+      }
     }
 
     retryLevel() {
       if (this.scene) {
         this.scene.resetGameplay();
       }
-      this.transitionTo(this.config.SCREENS.GAMEPLAY);
+      if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
+        this.syncReceiverHudState(true);
+        this.notifyStateChange();
+      } else {
+        this.syncReceiverHudState(true);
+        this.transitionTo(this.config.SCREENS.GAMEPLAY);
+      }
+    }
+
+    syncReceiverHudState(suppressNotify) {
+      const connected = Boolean(
+        this.scene &&
+        typeof this.scene.isReceiverConnected === 'function' &&
+        this.scene.isReceiverConnected()
+      );
+      if (this.state.targetConnected !== connected) {
+        this.state.targetConnected = connected;
+        if (!suppressNotify) {
+          this.notifyStateChange();
+        }
+        return true;
+      }
+      return false;
     }
 
     togglePause() {
@@ -323,6 +353,7 @@
         !this.state.isSettingsOpen
       ) {
         this.scene.updateGameplay(deltaTime, this.input);
+        this.syncReceiverHudState(false);
       }
 
       if (this.input) {

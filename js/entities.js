@@ -1,7 +1,7 @@
 /**
  * Laser Viaduct — Laboratory Optical Entities
- * Phase 3: LaserEmitter, TargetReceiver, and angled Bumper entities.
- * Note: Beam propagation, reflection math, and collision detection are deferred to later phases.
+ * Phase 6: LaserEmitter, TargetReceiver (with optical aperture detection &
+ * activation feedback), and angled Bumper entities.
  */
 (function (global) {
   'use strict';
@@ -19,6 +19,37 @@
 
   function createPosition(col, row) {
     return { col: col || 0, row: row || 0, x: 0, y: 0 };
+  }
+
+  function normalizeDirVector(x, y, fallback) {
+    const len = Math.hypot(x, y);
+    if (len <= 1e-9) {
+      return fallback ? { x: fallback.x, y: fallback.y } : { x: 1, y: 0 };
+    }
+    return { x: x / len, y: y / len };
+  }
+
+  function resolveDirectionVector(direction, fallback) {
+    const fb = fallback || { x: 0, y: 1 };
+    if (
+      direction &&
+      typeof direction === 'object' &&
+      typeof direction.x === 'number' &&
+      typeof direction.y === 'number'
+    ) {
+      return normalizeDirVector(direction.x, direction.y, fb);
+    }
+    if (typeof direction === 'number' && Number.isFinite(direction)) {
+      return normalizeDirVector(Math.cos(direction), Math.sin(direction), fb);
+    }
+    if (typeof direction === 'string') {
+      const key = direction.toUpperCase();
+      if (key in DIRECTION_TO_RAD) {
+        const rad = DIRECTION_TO_RAD[key];
+        return normalizeDirVector(Math.cos(rad), Math.sin(rad), fb);
+      }
+    }
+    return { x: fb.x, y: fb.y };
   }
 
   class LaserEmitter {
@@ -165,11 +196,102 @@
     constructor(options) {
       const opts = options || {};
       this.position = createPosition(opts.col, opts.row);
-      this.active = opts.active !== undefined ? Boolean(opts.active) : true;
-      this.color = opts.color || '#38bdf8';
       this.isConnected = Boolean(opts.isConnected);
+      this.active = opts.active !== undefined ? Boolean(opts.active) : this.isConnected;
+      this.color = opts.color || '#22d3ee';
       this.cellSize = opts.cellSize || 64;
+
+      this.housingRadiusRatio =
+        typeof opts.housingRadiusRatio === 'number' ? opts.housingRadiusRatio : 0.34;
+      this.apertureRadiusRatio =
+        typeof opts.apertureRadiusRatio === 'number' ? opts.apertureRadiusRatio : 0.22;
+      this.angularTolerance =
+        typeof opts.angularTolerance === 'number'
+          ? opts.angularTolerance
+          : (typeof opts.toleranceDeg === 'number' ? opts.toleranceDeg : 15);
+
+      this.activationSpeed = opts.activationSpeed || 4.5;
+      this.deactivationSpeed = opts.deactivationSpeed || 6.0;
+
       this.pulsePhase = 0;
+      this.activationProgress = this.isConnected ? 1 : 0;
+      this.ringCooldown = 0;
+      this.particleCooldown = 0;
+      this.activationRings = [];
+      this.particles = [];
+      this.lastHitPoint = null;
+
+      this.orientation = 'UP';
+      this.orientationVector = { x: 0, y: -1 };
+      this.orientationAngle = -Math.PI * 0.5;
+      this.acceptedDirection = 'DOWN';
+      this.acceptedDirectionVector = { x: 0, y: 1 };
+
+      this.configureDirections(opts);
+    }
+
+    configureDirections(opts) {
+      const hasOrientation = opts.orientation !== undefined;
+      const hasAccepted =
+        opts.acceptedDirection !== undefined || opts.incomingDirection !== undefined;
+      const acceptedInput =
+        opts.acceptedDirection !== undefined ? opts.acceptedDirection : opts.incomingDirection;
+
+      if (hasOrientation) {
+        this.setOrientation(opts.orientation, !hasAccepted);
+      }
+      if (hasAccepted) {
+        this.setAcceptedDirection(acceptedInput, !hasOrientation);
+      }
+    }
+
+    setOrientation(orientation, syncAccepted) {
+      const vec = resolveDirectionVector(orientation, { x: 0, y: -1 });
+      this.orientation = orientation || 'UP';
+      this.orientationVector = vec;
+      this.orientationAngle = Math.atan2(vec.y, vec.x);
+
+      if (syncAccepted) {
+        this.acceptedDirectionVector = { x: -vec.x, y: -vec.y };
+        this.acceptedDirection = this.acceptedDirectionVector;
+      }
+    }
+
+    setAcceptedDirection(direction, syncOrientation) {
+      const vec = resolveDirectionVector(direction, { x: 0, y: 1 });
+      this.acceptedDirection = direction || 'DOWN';
+      this.acceptedDirectionVector = vec;
+
+      if (syncOrientation) {
+        this.orientationVector = { x: -vec.x, y: -vec.y };
+        this.orientationAngle = Math.atan2(
+          this.orientationVector.y,
+          this.orientationVector.x
+        );
+        this.orientation = this.orientationVector;
+      }
+    }
+
+    setAngularTolerance(degrees) {
+      if (typeof degrees === 'number' && Number.isFinite(degrees) && degrees >= 0) {
+        this.angularTolerance = degrees;
+      }
+    }
+
+    getHousingRadius() {
+      return this.cellSize * this.housingRadiusRatio;
+    }
+
+    getApertureRadius() {
+      return this.cellSize * this.apertureRadiusRatio;
+    }
+
+    getOrientationVector() {
+      return { x: this.orientationVector.x, y: this.orientationVector.y };
+    }
+
+    getAcceptedDirectionVector() {
+      return { x: this.acceptedDirectionVector.x, y: this.acceptedDirectionVector.y };
     }
 
     syncScreenPosition(board) {
@@ -180,75 +302,476 @@
       this.cellSize = coords.cellSize;
     }
 
+    activateReceiver(hitInfo) {
+      const wasConnected = this.isConnected;
+      this.isConnected = true;
+      this.active = true;
+      this.lastHitPoint =
+        hitInfo && hitInfo.point
+          ? { x: hitInfo.point.x, y: hitInfo.point.y }
+          : null;
+
+      if (!wasConnected) {
+        this.spawnRecognitionRing(false);
+        this.spawnRecognitionRing(true);
+        this.spawnActivationParticles(10);
+        this.ringCooldown = 0.85;
+        this.particleCooldown = 0.14;
+      }
+    }
+
+    deactivateReceiver() {
+      this.isConnected = false;
+      this.active = false;
+      this.lastHitPoint = null;
+    }
+
+    resetReceiver() {
+      this.isConnected = false;
+      this.active = false;
+      this.activationProgress = 0;
+      this.pulsePhase = 0;
+      this.ringCooldown = 0;
+      this.particleCooldown = 0;
+      this.activationRings.length = 0;
+      this.particles.length = 0;
+      this.lastHitPoint = null;
+    }
+
+    spawnRecognitionRing(isTungstenAccent) {
+      const outerR = this.getHousingRadius();
+      this.activationRings.push({
+        radius: this.getApertureRadius() * 0.75,
+        maxRadius: outerR * (isTungstenAccent ? 1.45 : 1.7),
+        age: 0,
+        duration: isTungstenAccent ? 0.65 : 0.85,
+        isTungsten: Boolean(isTungstenAccent),
+      });
+    }
+
+    spawnActivationParticles(count) {
+      const maxParticles = 16;
+      const cs = this.cellSize;
+      const apertureR = this.getApertureRadius();
+
+      for (let i = 0; i < count; i++) {
+        if (this.particles.length >= maxParticles) break;
+        const angle = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.5;
+        const speed = cs * (0.28 + Math.random() * 0.36);
+        const startDist = apertureR * (0.25 + Math.random() * 0.45);
+        this.particles.push({
+          x: Math.cos(angle) * startDist,
+          y: Math.sin(angle) * startDist,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 1.2 + Math.random() * 1.4,
+          age: 0,
+          duration: 0.45 + Math.random() * 0.35,
+          isTungsten: i % 4 === 0,
+        });
+      }
+    }
+
     update(deltaTime) {
-      this.pulsePhase += deltaTime * 2.4;
+      if (deltaTime <= 0) return;
+
+      this.pulsePhase += deltaTime * (this.isConnected ? 3.8 : 2.1);
+
+      const targetProgress = this.isConnected ? 1 : 0;
+      if (this.activationProgress < targetProgress) {
+        this.activationProgress = Math.min(
+          1,
+          this.activationProgress + deltaTime * this.activationSpeed
+        );
+      } else if (this.activationProgress > targetProgress) {
+        this.activationProgress = Math.max(
+          0,
+          this.activationProgress - deltaTime * this.deactivationSpeed
+        );
+      }
+
+      if (this.isConnected && this.active) {
+        this.ringCooldown -= deltaTime;
+        if (this.ringCooldown <= 0) {
+          this.spawnRecognitionRing(false);
+          this.ringCooldown = 1.15;
+        }
+
+        this.particleCooldown -= deltaTime;
+        if (this.particleCooldown <= 0) {
+          this.spawnActivationParticles(1);
+          this.particleCooldown = 0.22;
+        }
+      }
+
+      for (let i = this.activationRings.length - 1; i >= 0; i--) {
+        const ring = this.activationRings[i];
+        ring.age += deltaTime;
+        if (ring.age >= ring.duration) {
+          this.activationRings.splice(i, 1);
+        }
+      }
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.age += deltaTime;
+        pt.x += pt.vx * deltaTime;
+        pt.y += pt.vy * deltaTime;
+        pt.vx *= 0.96;
+        pt.vy *= 0.96;
+        if (pt.age >= pt.duration) {
+          this.particles.splice(i, 1);
+        }
+      }
     }
 
     render(ctx) {
       if (!ctx) return;
       const { x, y } = this.position;
-      const cs = this.cellSize;
-      const outerR = cs * 0.34;
+      const outerR = this.getHousingRadius();
+      const apertureR = this.getApertureRadius();
+      const act = this.activationProgress;
       const wave = 0.5 + 0.5 * Math.sin(this.pulsePhase);
-      const accentColor = this.isConnected ? '#22d3ee' : '#f59e0b';
 
       ctx.save();
       ctx.translate(x, y);
 
-      // Pulsing outer recognition halo
-      ctx.strokeStyle = this.isConnected
-        ? `rgba(34, 211, 238, ${0.25 + 0.35 * wave})`
-        : `rgba(245, 158, 11, ${0.2 + 0.32 * wave})`;
-      ctx.lineWidth = 1.5;
+      // Expanding recognition rings (cyan + tungsten)
+      for (let i = 0; i < this.activationRings.length; i++) {
+        const ring = this.activationRings[i];
+        const t = ring.age / ring.duration;
+        const eased = 1 - Math.pow(1 - t, 2);
+        const r = ring.radius + (ring.maxRadius - ring.radius) * eased;
+        const alpha = (1 - t) * 0.65;
+        ctx.strokeStyle = ring.isTungsten
+          ? `rgba(245, 158, 11, ${alpha.toFixed(3)})`
+          : `rgba(34, 211, 238, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = ring.isTungsten ? 1.5 : 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Outer recognition halo (subtle warm amber standby -> bright pulsing cyan active)
+      const haloR = outerR + 3 + wave * (2.5 + 2.5 * act);
+      ctx.strokeStyle =
+        act > 0.05
+          ? `rgba(34, 211, 238, ${(0.18 + act * (0.28 + 0.25 * wave)).toFixed(3)})`
+          : `rgba(245, 158, 11, ${(0.16 + 0.16 * wave).toFixed(3)})`;
+      ctx.lineWidth = 1.5 + act * 0.6;
       ctx.beginPath();
-      ctx.arc(0, 0, outerR + 3 + wave * 3, 0, Math.PI * 2);
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Receiver dish housing
-      ctx.fillStyle = '#0c1424';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.lineWidth = 1.5;
+      // Dark metallic outer housing
+      ctx.fillStyle = act > 0.5 ? '#0f1c32' : '#0b1220';
+      ctx.strokeStyle =
+        act > 0.05
+          ? `rgba(34, 211, 238, ${(0.35 + act * 0.5).toFixed(3)})`
+          : 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(0, 0, outerR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
+      // Directional armored rear shroud & front aperture entry bezel
+      ctx.save();
+      ctx.rotate(this.orientationAngle);
+
+      // Rear armored casing arc (protects sides & back; open toward +localX front)
+      ctx.strokeStyle =
+        act > 0.05
+          ? `rgba(148, 163, 184, ${(0.42 + act * 0.25).toFixed(3)})`
+          : 'rgba(100, 116, 139, 0.55)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.88, Math.PI * 0.34, Math.PI * 1.66);
+      ctx.stroke();
+
+      // Subtle rear tungsten indicator diodes (dim standby -> warm tungsten glow when active)
+      const diodeAngles = [Math.PI * 0.78, Math.PI * 1.22];
+      for (let i = 0; i < diodeAngles.length; i++) {
+        const da = diodeAngles[i];
+        const dx = Math.cos(da) * outerR * 0.78;
+        const dy = Math.sin(da) * outerR * 0.78;
+        if (act > 0.05) {
+          ctx.fillStyle = `rgba(245, 158, 11, ${(0.3 + act * 0.45).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(dx, dy, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = act > 0.05 ? '#fbbf24' : 'rgba(245, 158, 11, 0.35)';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Front optical aperture entry chevron ticks
+      const frontX = outerR * 0.92;
+      ctx.strokeStyle =
+        act > 0.05
+          ? `rgba(34, 211, 238, ${(0.55 + act * 0.45).toFixed(3)})`
+          : 'rgba(56, 189, 248, 0.42)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(frontX - 5, -apertureR * 0.65);
+      ctx.lineTo(frontX, -apertureR * 0.45);
+      ctx.moveTo(frontX - 5, apertureR * 0.65);
+      ctx.lineTo(frontX, apertureR * 0.45);
+      ctx.stroke();
+
+      ctx.restore();
+
       // Four diagonal collector prongs
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle =
+        act > 0.05
+          ? `rgba(56, 189, 248, ${(0.35 + act * 0.4).toFixed(3)})`
+          : 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = 1.75;
       for (let i = 0; i < 4; i++) {
-        const angle = (Math.PI * 0.25) + i * (Math.PI * 0.5);
+        const angle = Math.PI * 0.25 + i * (Math.PI * 0.5);
         const c = Math.cos(angle);
         const s = Math.sin(angle);
         ctx.beginPath();
-        ctx.moveTo(c * (outerR * 0.55), s * (outerR * 0.55));
-        ctx.lineTo(c * (outerR * 0.96), s * (outerR * 0.96));
+        ctx.moveTo(c * (apertureR * 0.92), s * (apertureR * 0.92));
+        ctx.lineTo(c * (outerR * 0.9), s * (outerR * 0.9));
         ctx.stroke();
       }
 
-      // Inner pulsing aperture ring & crystal core
-      const coreGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, outerR * 0.65);
-      coreGlow.addColorStop(0, this.isConnected ? 'rgba(34, 211, 238, 0.7)' : 'rgba(56, 189, 248, 0.45)');
-      coreGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      // Optical aperture radial illumination (dim when inactive, bright cyan when active)
+      const coreGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, apertureR * 1.15);
+      const centerAlpha = 0.16 + act * (0.72 + 0.12 * wave);
+      const midAlpha = 0.08 + act * 0.42;
+      coreGlow.addColorStop(
+        0,
+        act > 0.2
+          ? `rgba(224, 250, 255, ${centerAlpha.toFixed(3)})`
+          : `rgba(56, 189, 248, ${centerAlpha.toFixed(3)})`
+      );
+      coreGlow.addColorStop(0.55, `rgba(34, 211, 238, ${midAlpha.toFixed(3)})`);
+      coreGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
       ctx.fillStyle = coreGlow;
       ctx.beginPath();
-      ctx.arc(0, 0, outerR * 0.65, 0, Math.PI * 2);
+      ctx.arc(0, 0, apertureR * 1.15, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = accentColor;
-      ctx.lineWidth = 1.75;
+      // Optical aperture boundary ring
+      ctx.strokeStyle =
+        act > 0.05
+          ? `rgba(34, 211, 238, ${(0.45 + act * 0.55).toFixed(3)})`
+          : `rgba(245, 158, 11, ${(0.28 + 0.18 * wave).toFixed(3)})`;
+      ctx.lineWidth = 1.5 + act * 0.5;
       ctx.beginPath();
-      ctx.arc(0, 0, outerR * 0.44, 0, Math.PI * 2);
+      ctx.arc(0, 0, apertureR * 0.72, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = this.active ? this.color : '#475569';
-      ctx.globalAlpha = 0.65 + 0.35 * wave;
+      // Inner crystal core
+      ctx.fillStyle = act > 0.05 ? '#22d3ee' : '#334155';
+      ctx.globalAlpha = act > 0.05 ? 0.8 + 0.2 * wave : 0.45 + 0.2 * wave;
       ctx.beginPath();
-      ctx.arc(0, 0, outerR * 0.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, apertureR * (0.3 + act * 0.1), 0, Math.PI * 2);
       ctx.fill();
+
+      // Controlled luminous particles
+      for (let i = 0; i < this.particles.length; i++) {
+        const pt = this.particles[i];
+        const t = pt.age / pt.duration;
+        const alpha = (1 - t) * 0.85;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.isTungsten ? '#fbbf24' : '#e0faff';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.radius * (1 - t * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
+  }
+
+  /* =========================================================
+     Receiver Detection & Validation Helpers (Phase 06)
+     ========================================================= */
+  function intersectSegmentCircle(x1, y1, x2, y2, cx, cy, radius) {
+    if (!(radius > 0)) return null;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.hypot(dx, dy);
+    if (length <= 1e-9) return null;
+
+    const ux = dx / length;
+    const uy = dy / length;
+    const mx = x1 - cx;
+    const my = y1 - cy;
+
+    const b = mx * ux + my * uy;
+    const c = mx * mx + my * my - radius * radius;
+    const discriminant = b * b - c;
+
+    if (discriminant < 0) return null;
+
+    const sqrtDisc = Math.sqrt(Math.max(0, discriminant));
+    const sEnterRaw = -b - sqrtDisc;
+    const sExitRaw = -b + sqrtDisc;
+
+    const s0 = Math.max(0, sEnterRaw);
+    const s1 = Math.min(length, sExitRaw);
+
+    if (s0 > s1 + 1e-9) return null;
+
+    const sClosest = Math.max(0, Math.min(length, -b));
+    const closestX = x1 + ux * sClosest;
+    const closestY = y1 + uy * sClosest;
+    const closestDist = Math.hypot(closestX - cx, closestY - cy);
+
+    return {
+      enterDist: s0,
+      exitDist: s1,
+      closestDist,
+      length,
+      dir: { x: ux, y: uy },
+      enterPoint: { x: x1 + ux * s0, y: y1 + uy * s0 },
+      exitPoint: { x: x1 + ux * s1, y: y1 + uy * s1 },
+      startsInside: sEnterRaw <= 1e-6,
+    };
+  }
+
+  function checkReceiverIntersection(segmentsOrBeam, receiver) {
+    if (!receiver || !receiver.position) return null;
+
+    const segments = Array.isArray(segmentsOrBeam)
+      ? segmentsOrBeam
+      : (segmentsOrBeam && Array.isArray(segmentsOrBeam.segments) ? segmentsOrBeam.segments : null);
+
+    if (!segments || segments.length === 0) return null;
+
+    const cx = receiver.position.x;
+    const cy = receiver.position.y;
+    const apertureRadius =
+      typeof receiver.getApertureRadius === 'function'
+        ? receiver.getApertureRadius()
+        : (receiver.cellSize || 64) * 0.22;
+    const housingRadius =
+      typeof receiver.getHousingRadius === 'function'
+        ? receiver.getHousingRadius()
+        : (receiver.cellSize || 64) * 0.34;
+
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (!seg) continue;
+
+      const apertureHit = intersectSegmentCircle(
+        seg.startX,
+        seg.startY,
+        seg.endX,
+        seg.endY,
+        cx,
+        cy,
+        apertureRadius
+      );
+
+      if (!apertureHit) {
+        continue;
+      }
+
+      const housingHit = intersectSegmentCircle(
+        seg.startX,
+        seg.startY,
+        seg.endX,
+        seg.endY,
+        cx,
+        cy,
+        housingRadius
+      );
+
+      return {
+        intersected: true,
+        segmentIndex: i,
+        segment: seg,
+        point: apertureHit.enterPoint,
+        entryPoint: apertureHit.enterPoint,
+        exitPoint: apertureHit.exitPoint,
+        housingEntryPoint: housingHit ? housingHit.enterPoint : apertureHit.enterPoint,
+        distanceToCenter: apertureHit.closestDist,
+        incomingDirection: apertureHit.dir,
+        startsInsideAperture: apertureHit.startsInside,
+      };
+    }
+
+    return null;
+  }
+
+  function validateReceiverEntry(incomingOrHit, receiver) {
+    if (!receiver || !incomingOrHit) {
+      return { valid: false, reason: 'NO_INTERSECTION', angleDeg: Infinity };
+    }
+
+    const dirInput =
+      incomingOrHit.incomingDirection !== undefined
+        ? incomingOrHit.incomingDirection
+        : incomingOrHit;
+
+    const dir = resolveDirectionVector(dirInput, null);
+    if (
+      !dirInput ||
+      (typeof dirInput === 'object' && Math.hypot(dirInput.x || 0, dirInput.y || 0) <= 1e-9)
+    ) {
+      return { valid: false, reason: 'INVALID_VECTOR', angleDeg: Infinity };
+    }
+
+    const accepted =
+      typeof receiver.getAcceptedDirectionVector === 'function'
+        ? receiver.getAcceptedDirectionVector()
+        : resolveDirectionVector(receiver.acceptedDirection, { x: 0, y: 1 });
+
+    const dot = Math.max(-1, Math.min(1, dir.x * accepted.x + dir.y * accepted.y));
+    const angleDeg = (Math.acos(dot) * 180) / Math.PI;
+    const toleranceDeg =
+      typeof receiver.angularTolerance === 'number' ? receiver.angularTolerance : 15;
+
+    if (angleDeg > toleranceDeg + 1e-6) {
+      return { valid: false, reason: 'INVALID_DIRECTION', angleDeg };
+    }
+
+    // Verify entry occurred through the front-facing optical dish rather than rear casing
+    if (
+      incomingOrHit.housingEntryPoint &&
+      !incomingOrHit.startsInsideAperture &&
+      receiver.position
+    ) {
+      const orient =
+        typeof receiver.getOrientationVector === 'function'
+          ? receiver.getOrientationVector()
+          : resolveDirectionVector(receiver.orientation, { x: 0, y: -1 });
+      const ex = incomingOrHit.housingEntryPoint.x - receiver.position.x;
+      const ey = incomingOrHit.housingEntryPoint.y - receiver.position.y;
+      const frontDot = ex * orient.x + ey * orient.y;
+      if (frontDot <= 1e-6) {
+        return { valid: false, reason: 'OUTER_HOUSING_BLOCKED', angleDeg };
+      }
+    }
+
+    return { valid: true, reason: 'VALID', angleDeg };
+  }
+
+  function activateReceiver(receiver, hitInfo) {
+    if (!receiver || typeof receiver.activateReceiver !== 'function') return false;
+    receiver.activateReceiver(hitInfo);
+    return true;
+  }
+
+  function deactivateReceiver(receiver) {
+    if (!receiver || typeof receiver.deactivateReceiver !== 'function') return false;
+    receiver.deactivateReceiver();
+    return true;
+  }
+
+  function resetReceiver(receiver) {
+    if (!receiver || typeof receiver.resetReceiver !== 'function') return false;
+    receiver.resetReceiver();
+    return true;
   }
 
   function normalizeAngleDeg(deg) {
@@ -540,6 +1063,13 @@
     shortestAngleDelta,
     isPointInRotatedBumper,
     validateBumperPlacement,
+    resolveDirectionVector,
+    intersectSegmentCircle,
+    checkReceiverIntersection,
+    validateReceiverEntry,
+    activateReceiver,
+    deactivateReceiver,
+    resetReceiver,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -553,5 +1083,6 @@
     global.LaserViaduct.Bumper = Bumper;
     global.LaserViaduct.PlacementEffect = PlacementEffect;
     global.LaserViaduct.EntityHelpers = exportsObj;
+    global.LaserViaduct.ReceiverSystem = exportsObj;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
