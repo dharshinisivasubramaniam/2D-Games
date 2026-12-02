@@ -1,7 +1,7 @@
 /**
  * Laser Viaduct — Gameplay Scene
- * Phase 3: Integrates PuzzleBoard, LaserEmitter, TargetReceiver, and Bumpers.
- * Note: Laser beam propagation, reflection physics, and collisions are deferred to later phases.
+ * Phase 4: Integrates PuzzleBoard, Entities, and continuous LaserBeam propagation.
+ * Note: Receiver activation, bumper dragging, and win/loss progression belong to later phases.
  */
 (function (global) {
   'use strict';
@@ -19,6 +19,11 @@
       this.emitter = null;
       this.receiver = null;
       this.bumpers = [];
+      this.laser = null;
+
+      // Pre-allocated board bounds for ray termination
+      this.boardBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+      this.lastGeometrySignature = '';
 
       // Extensible registries for entities, colliders, and effects
       this.entities = [];
@@ -47,6 +52,7 @@
 
       if (this.board) {
         this.board.initializeBoard(this.levelConfig);
+        this.syncBoardBounds();
       }
 
       if (ns.LaserEmitter && this.levelConfig.emitter) {
@@ -80,16 +86,98 @@
       this.hoveredCell.row = -1;
       this.hoveredCell.isChasm = false;
       this.isInitialized = true;
+
+      this.initializeLaser();
+    }
+
+    syncBoardBounds() {
+      if (!this.board) return;
+      this.boardBounds.minX = this.board.originX;
+      this.boardBounds.minY = this.board.originY;
+      this.boardBounds.maxX = this.board.originX + this.board.boardWidth;
+      this.boardBounds.maxY = this.board.originY + this.board.boardHeight;
+    }
+
+    computeGeometrySignature() {
+      let sig = `${this.boardBounds.minX},${this.boardBounds.minY},${this.boardBounds.maxX},${this.boardBounds.maxY}`;
+      if (this.emitter) {
+        sig += `|E:${this.emitter.position.x.toFixed(2)},${this.emitter.position.y.toFixed(2)},${this.emitter.rotation.toFixed(5)},${this.emitter.active}`;
+      }
+      for (let i = 0; i < this.bumpers.length; i++) {
+        const b = this.bumpers[i];
+        sig += `|B${i}:${b.position.x.toFixed(2)},${b.position.y.toFixed(2)},${b.width.toFixed(2)},${b.height.toFixed(2)},${b.rotation.toFixed(3)}`;
+      }
+      return sig;
+    }
+
+    initializeLaser() {
+      const ns = global.LaserViaduct || {};
+      if (!ns.LaserBeam || !this.emitter) {
+        this.laser = null;
+        return;
+      }
+
+      if (!this.laser) {
+        this.laser = new ns.LaserBeam(this.config);
+      }
+
+      this.syncLaserToEmitter();
+      this.laser.trace(this.bumpers, this.boardBounds);
+      this.lastGeometrySignature = this.computeGeometrySignature();
+    }
+
+    syncLaserToEmitter() {
+      if (!this.laser || !this.emitter) return;
+      const nozzle = this.emitter.getNozzlePosition();
+      const dir = this.emitter.getDirectionVector();
+      this.laser.initialize({
+        origin: nozzle,
+        direction: dir,
+        color: this.emitter.color,
+        active: this.emitter.active,
+      });
+    }
+
+    updateLaser(deltaTime) {
+      if (!this.laser) return;
+
+      const currentSignature = this.computeGeometrySignature();
+      if (currentSignature !== this.lastGeometrySignature) {
+        this.syncLaserToEmitter();
+        this.laser.trace(this.bumpers, this.boardBounds);
+        this.lastGeometrySignature = currentSignature;
+      }
+
+      this.laser.update(deltaTime);
+    }
+
+    renderLaser(ctx) {
+      if (this.laser) {
+        this.laser.render(ctx);
+      }
+    }
+
+    resetLaser() {
+      if (!this.laser) {
+        this.initializeLaser();
+        return;
+      }
+      this.laser.reset();
+      this.syncLaserToEmitter();
+      this.laser.trace(this.bumpers, this.boardBounds);
+      this.lastGeometrySignature = this.computeGeometrySignature();
     }
 
     handleViewportResize() {
       if (!this.isInitialized || !this.board) return;
       this.board.computeLayoutMetrics();
+      this.syncBoardBounds();
       for (let i = 0; i < this.entities.length; i++) {
         if (typeof this.entities[i].syncScreenPosition === 'function') {
           this.entities[i].syncScreenPosition(this.board);
         }
       }
+      this.resetLaser();
     }
 
     updateGameplay(deltaTime, inputManager) {
@@ -123,6 +211,8 @@
           entity.update(deltaTime);
         }
       }
+
+      this.updateLaser(deltaTime);
     }
 
     renderEnvironment(ctx, settings, elapsedTime) {
@@ -144,6 +234,8 @@
           entity.render(ctx);
         }
       }
+
+      this.renderLaser(ctx);
     }
 
     renderEffects(ctx) {
@@ -171,7 +263,8 @@
       // Left calibration telemetry: board dimensions & difficulty
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-      const dimsLabel = `GRID ${this.board.cols}x${this.board.rows}  //  CLASS: ${(this.levelConfig.difficulty || 'STANDARD').toUpperCase()}`;
+      const segCount = this.laser ? this.laser.segments.length : 0;
+      const dimsLabel = `GRID ${this.board.cols}x${this.board.rows}  //  CLASS: ${(this.levelConfig.difficulty || 'STANDARD').toUpperCase()}  //  BEAM SEGMENTS: ${segCount}`;
       ctx.fillText(dimsLabel, 28, barY);
 
       // Right calibration telemetry: hovered grid cell readout
@@ -196,15 +289,21 @@
         this.board.resetBoard();
       }
       this.initializeLevel(this.levelConfig);
+      this.resetLaser();
     }
 
     destroyGameplay() {
+      if (this.laser) {
+        this.laser.reset();
+        this.laser = null;
+      }
       this.emitter = null;
       this.receiver = null;
       this.bumpers.length = 0;
       this.entities.length = 0;
       this.colliders.length = 0;
       this.effects.length = 0;
+      this.lastGeometrySignature = '';
       this.hoveredCell.active = false;
       this.hoveredCell.col = -1;
       this.hoveredCell.row = -1;

@@ -8,9 +8,13 @@
 
   const DIRECTION_TO_RAD = Object.freeze({
     RIGHT: 0,
+    DOWN_RIGHT: Math.PI * 0.25,
     DOWN: Math.PI * 0.5,
+    DOWN_LEFT: Math.PI * 0.75,
     LEFT: Math.PI,
+    UP_LEFT: -Math.PI * 0.75,
     UP: -Math.PI * 0.5,
+    UP_RIGHT: -Math.PI * 0.25,
   });
 
   function createPosition(col, row) {
@@ -20,17 +24,58 @@
   class LaserEmitter {
     constructor(options) {
       const opts = options || {};
-      const dir = (opts.direction || 'RIGHT').toUpperCase();
       this.position = createPosition(opts.col, opts.row);
-      this.direction = dir in DIRECTION_TO_RAD ? dir : 'RIGHT';
-      this.rotation =
-        typeof opts.rotation === 'number'
-          ? opts.rotation
-          : DIRECTION_TO_RAD[this.direction];
       this.active = opts.active !== undefined ? Boolean(opts.active) : true;
       this.color = opts.color || '#22d3ee';
       this.cellSize = opts.cellSize || 64;
       this.pulsePhase = 0;
+      this.direction = 'RIGHT';
+      this.rotation = 0;
+
+      if (typeof opts.rotation === 'number') {
+        this.setRotation(opts.rotation);
+      } else {
+        this.setDirection(opts.direction || 'RIGHT');
+      }
+    }
+
+    setDirection(direction) {
+      if (direction && typeof direction === 'object' && typeof direction.x === 'number' && typeof direction.y === 'number') {
+        const len = Math.hypot(direction.x, direction.y);
+        if (len > 1e-9) {
+          this.rotation = Math.atan2(direction.y, direction.x);
+          this.direction = { x: direction.x / len, y: direction.y / len };
+          return;
+        }
+      }
+
+      const key = typeof direction === 'string' ? direction.toUpperCase() : 'RIGHT';
+      const resolved = key in DIRECTION_TO_RAD ? key : 'RIGHT';
+      this.direction = resolved;
+      this.rotation = DIRECTION_TO_RAD[resolved];
+    }
+
+    setRotation(radians) {
+      this.rotation = typeof radians === 'number' ? radians : 0;
+      this.direction = {
+        x: Math.cos(this.rotation),
+        y: Math.sin(this.rotation),
+      };
+    }
+
+    getDirectionVector() {
+      const dx = Math.cos(this.rotation);
+      const dy = Math.sin(this.rotation);
+      const len = Math.hypot(dx, dy) || 1;
+      return { x: dx / len, y: dy / len };
+    }
+
+    getNozzlePosition() {
+      const nozzleOffset = this.cellSize * 0.32 * 0.95;
+      return {
+        x: this.position.x + Math.cos(this.rotation) * nozzleOffset,
+        y: this.position.y + Math.sin(this.rotation) * nozzleOffset,
+      };
     }
 
     syncScreenPosition(board) {
@@ -223,8 +268,8 @@
       this.position.x = coords.centerX;
       this.position.y = coords.centerY;
       this.cellSize = coords.cellSize;
-      this.width = coords.cellSize * 0.74;
-      this.height = Math.max(8, Math.round(coords.cellSize * 0.16));
+      this.width = coords.cellSize * 0.76;
+      this.height = Math.max(6, Math.round(coords.cellSize * 0.12));
     }
 
     update() {

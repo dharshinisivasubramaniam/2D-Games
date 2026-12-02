@@ -7,8 +7,8 @@
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.3.0',
-    PHASE_LABEL: 'PHASE 03 — PUZZLE BOARD & LAYOUT',
+    VERSION: '0.4.0',
+    PHASE_LABEL: 'PHASE 04 — LASER PROPAGATION & REFLECTION',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -23,6 +23,16 @@
       PADDING_BOTTOM: 58,
       PADDING_X: 96,
       MAX_CELL_SIZE: 76,
+    }),
+
+    LASER: Object.freeze({
+      MAX_BOUNCES: 16,
+      MAX_DISTANCE: 4000,
+      MAX_SEGMENTS: 17,
+      RAY_EPSILON: 0.05,
+      CORE_WIDTH: 2.5,
+      GLOW_WIDTH: 9,
+      DEFAULT_COLOR: '#22d3ee',
     }),
 
     LOOP: Object.freeze({
