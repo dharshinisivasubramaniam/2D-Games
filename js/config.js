@@ -1,14 +1,14 @@
 /**
- * Laser Viaduct — Configuration & Initial State Constants
- * Phase 2: Core Game Loop and Scene Architecture
+ * Laser Viaduct — Configuration & Level Definitions
+ * Phase 3: Laboratory Puzzle Board and 5-Level Layout Foundation
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.2.0',
-    PHASE_LABEL: 'PHASE 02 — CORE LOOP & ARCHITECTURE',
+    VERSION: '0.3.0',
+    PHASE_LABEL: 'PHASE 03 — PUZZLE BOARD & LAYOUT',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -16,6 +16,13 @@
       GRID_SIZE: 64,
       PARTICLE_COUNT: 32,
       MAX_DPR: 2,
+    }),
+
+    BOARD: Object.freeze({
+      PADDING_TOP: 86,
+      PADDING_BOTTOM: 58,
+      PADDING_X: 96,
+      MAX_CELL_SIZE: 76,
     }),
 
     LOOP: Object.freeze({
@@ -26,14 +33,18 @@
       navyDeep: '#060a14',
       navyMid: '#0b1324',
       charcoalPanel: '#101726',
+      platformBase: '#131d31',
+      platformHighlight: 'rgba(148, 163, 184, 0.12)',
+      platformBorder: 'rgba(34, 211, 238, 0.18)',
       gridLine: 'rgba(34, 211, 238, 0.055)',
       gridSubLine: 'rgba(56, 189, 248, 0.025)',
       cyanElectric: '#22d3ee',
       neonBlue: '#38bdf8',
       tungstenWarm: '#f59e0b',
       purpleSubtle: '#8b5cf6',
-      chasmEdge: 'rgba(56, 189, 248, 0.22)',
+      chasmEdge: 'rgba(56, 189, 248, 0.24)',
       chasmFloor: '#04070f',
+      chasmCell: '#050912',
       textMuted: 'rgba(148, 163, 184, 0.45)',
     }),
 
@@ -52,30 +63,101 @@
         code: 'CH-01',
         name: 'Tube Array I',
         subtitle: 'Calibration Span',
+        difficulty: 'Calibration',
+        board: Object.freeze({ rows: 5, cols: 9 }),
+        emitter: Object.freeze({ col: 1, row: 3, direction: 'UP' }),
+        receiver: Object.freeze({ col: 7, row: 3 }),
+        chasmRegions: Object.freeze([
+          Object.freeze({ col: 3, row: 0, width: 3, height: 5 }),
+        ]),
+        bumpers: Object.freeze([
+          Object.freeze({ col: 1, row: 1, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 7, row: 1, rotation: 45, type: 'fixed' }),
+        ]),
       }),
       Object.freeze({
         id: 2,
         code: 'CH-02',
         name: 'Vacuum Relay',
         subtitle: 'Dual Chasm',
+        difficulty: 'Standard',
+        board: Object.freeze({ rows: 6, cols: 10 }),
+        emitter: Object.freeze({ col: 0, row: 4, direction: 'RIGHT' }),
+        receiver: Object.freeze({ col: 9, row: 4 }),
+        chasmRegions: Object.freeze([
+          Object.freeze({ col: 2, row: 0, width: 2, height: 6 }),
+          Object.freeze({ col: 6, row: 0, width: 2, height: 6 }),
+        ]),
+        bumpers: Object.freeze([
+          Object.freeze({ col: 4, row: 4, rotation: 135, type: 'fixed' }),
+          Object.freeze({ col: 4, row: 1, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 9, row: 1, rotation: 45, type: 'fixed' }),
+        ]),
       }),
       Object.freeze({
         id: 3,
         code: 'CH-03',
         name: 'Filament Drift',
         subtitle: 'Angled Vault',
+        difficulty: 'Intermediate',
+        board: Object.freeze({ rows: 7, cols: 11 }),
+        emitter: Object.freeze({ col: 1, row: 5, direction: 'UP' }),
+        receiver: Object.freeze({ col: 9, row: 6 }),
+        chasmRegions: Object.freeze([
+          Object.freeze({ col: 2, row: 1, width: 3, height: 5 }),
+          Object.freeze({ col: 6, row: 1, width: 3, height: 5 }),
+        ]),
+        bumpers: Object.freeze([
+          Object.freeze({ col: 1, row: 0, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 5, row: 0, rotation: 45, type: 'fixed' }),
+          Object.freeze({ col: 5, row: 3, rotation: 45, type: 'movable' }),
+          Object.freeze({ col: 9, row: 3, rotation: 45, type: 'fixed' }),
+        ]),
       }),
       Object.freeze({
         id: 4,
         code: 'CH-04',
         name: 'Cryo Conduit',
         subtitle: 'Split Viaduct',
+        difficulty: 'Advanced',
+        board: Object.freeze({ rows: 7, cols: 12 }),
+        emitter: Object.freeze({ col: 1, row: 2, direction: 'RIGHT' }),
+        receiver: Object.freeze({ col: 10, row: 5 }),
+        chasmRegions: Object.freeze([
+          Object.freeze({ col: 3, row: 0, width: 2, height: 5 }),
+          Object.freeze({ col: 5, row: 2, width: 2, height: 2 }),
+          Object.freeze({ col: 7, row: 0, width: 2, height: 5 }),
+        ]),
+        bumpers: Object.freeze([
+          Object.freeze({ col: 2, row: 2, rotation: 45, type: 'fixed' }),
+          Object.freeze({ col: 2, row: 5, rotation: 45, type: 'movable' }),
+          Object.freeze({ col: 6, row: 5, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 6, row: 1, rotation: 135, type: 'fixed' }),
+          Object.freeze({ col: 10, row: 1, rotation: 45, type: 'fixed' }),
+        ]),
       }),
       Object.freeze({
         id: 5,
         code: 'CH-05',
         name: 'Core Singularity',
         subtitle: 'Final Aperture',
+        difficulty: 'Master',
+        board: Object.freeze({ rows: 8, cols: 12 }),
+        emitter: Object.freeze({ col: 0, row: 3, direction: 'RIGHT' }),
+        receiver: Object.freeze({ col: 10, row: 7 }),
+        chasmRegions: Object.freeze([
+          Object.freeze({ col: 2, row: 1, width: 2, height: 6 }),
+          Object.freeze({ col: 5, row: 0, width: 2, height: 3 }),
+          Object.freeze({ col: 5, row: 5, width: 2, height: 3 }),
+          Object.freeze({ col: 8, row: 1, width: 2, height: 6 }),
+        ]),
+        bumpers: Object.freeze([
+          Object.freeze({ col: 4, row: 3, rotation: 135, type: 'fixed' }),
+          Object.freeze({ col: 4, row: 0, rotation: 135, type: 'movable' }),
+          Object.freeze({ col: 7, row: 0, rotation: 45, type: 'fixed' }),
+          Object.freeze({ col: 7, row: 4, rotation: 45, type: 'movable' }),
+          Object.freeze({ col: 10, row: 4, rotation: 45, type: 'fixed' }),
+        ]),
       }),
     ]),
 

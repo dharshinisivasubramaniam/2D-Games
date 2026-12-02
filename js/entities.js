@@ -1,0 +1,291 @@
+/**
+ * Laser Viaduct — Laboratory Optical Entities
+ * Phase 3: LaserEmitter, TargetReceiver, and angled Bumper entities.
+ * Note: Beam propagation, reflection math, and collision detection are deferred to later phases.
+ */
+(function (global) {
+  'use strict';
+
+  const DIRECTION_TO_RAD = Object.freeze({
+    RIGHT: 0,
+    DOWN: Math.PI * 0.5,
+    LEFT: Math.PI,
+    UP: -Math.PI * 0.5,
+  });
+
+  function createPosition(col, row) {
+    return { col: col || 0, row: row || 0, x: 0, y: 0 };
+  }
+
+  class LaserEmitter {
+    constructor(options) {
+      const opts = options || {};
+      const dir = (opts.direction || 'RIGHT').toUpperCase();
+      this.position = createPosition(opts.col, opts.row);
+      this.direction = dir in DIRECTION_TO_RAD ? dir : 'RIGHT';
+      this.rotation =
+        typeof opts.rotation === 'number'
+          ? opts.rotation
+          : DIRECTION_TO_RAD[this.direction];
+      this.active = opts.active !== undefined ? Boolean(opts.active) : true;
+      this.color = opts.color || '#22d3ee';
+      this.cellSize = opts.cellSize || 64;
+      this.pulsePhase = 0;
+    }
+
+    syncScreenPosition(board) {
+      if (!board) return;
+      const coords = board.gridToScreen(this.position.col, this.position.row);
+      this.position.x = coords.centerX;
+      this.position.y = coords.centerY;
+      this.cellSize = coords.cellSize;
+    }
+
+    update(deltaTime) {
+      this.pulsePhase += deltaTime * 2.6;
+    }
+
+    render(ctx) {
+      if (!ctx) return;
+      const { x, y } = this.position;
+      const cs = this.cellSize;
+      const radius = cs * 0.32;
+      const pulse = this.active ? 0.72 + 0.28 * Math.sin(this.pulsePhase) : 0.35;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(this.rotation);
+
+      // Base mounting plate
+      ctx.fillStyle = '#0d1526';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Emitter barrel housing pointing along local +X (rotation direction)
+      const barrelW = radius * 0.95;
+      const barrelH = radius * 0.58;
+      ctx.fillStyle = '#1b2840';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.rect(0, -barrelH * 0.5, barrelW, barrelH);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rear tungsten stabilizer accent
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+      ctx.fillRect(-radius * 0.65, -3, 5, 6);
+
+      // Glowing cyan core
+      const glowRadius = radius * 0.68;
+      const coreGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, glowRadius);
+      coreGrad.addColorStop(0, '#e0faff');
+      coreGrad.addColorStop(0.38, this.color);
+      coreGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = this.active ? this.color : '#475569';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Direction indicator chevron (no beam propagation in Phase 3)
+      const tipX = barrelW + radius * 0.42;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.85 * pulse;
+      ctx.beginPath();
+      ctx.moveTo(tipX - 6, -5);
+      ctx.lineTo(tipX, 0);
+      ctx.lineTo(tipX - 6, 5);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  class TargetReceiver {
+    constructor(options) {
+      const opts = options || {};
+      this.position = createPosition(opts.col, opts.row);
+      this.active = opts.active !== undefined ? Boolean(opts.active) : true;
+      this.color = opts.color || '#38bdf8';
+      this.isConnected = Boolean(opts.isConnected);
+      this.cellSize = opts.cellSize || 64;
+      this.pulsePhase = 0;
+    }
+
+    syncScreenPosition(board) {
+      if (!board) return;
+      const coords = board.gridToScreen(this.position.col, this.position.row);
+      this.position.x = coords.centerX;
+      this.position.y = coords.centerY;
+      this.cellSize = coords.cellSize;
+    }
+
+    update(deltaTime) {
+      this.pulsePhase += deltaTime * 2.4;
+    }
+
+    render(ctx) {
+      if (!ctx) return;
+      const { x, y } = this.position;
+      const cs = this.cellSize;
+      const outerR = cs * 0.34;
+      const wave = 0.5 + 0.5 * Math.sin(this.pulsePhase);
+      const accentColor = this.isConnected ? '#22d3ee' : '#f59e0b';
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Pulsing outer recognition halo
+      ctx.strokeStyle = this.isConnected
+        ? `rgba(34, 211, 238, ${0.25 + 0.35 * wave})`
+        : `rgba(245, 158, 11, ${0.2 + 0.32 * wave})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR + 3 + wave * 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Receiver dish housing
+      ctx.fillStyle = '#0c1424';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Four diagonal collector prongs
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const angle = (Math.PI * 0.25) + i * (Math.PI * 0.5);
+        const c = Math.cos(angle);
+        const s = Math.sin(angle);
+        ctx.beginPath();
+        ctx.moveTo(c * (outerR * 0.55), s * (outerR * 0.55));
+        ctx.lineTo(c * (outerR * 0.96), s * (outerR * 0.96));
+        ctx.stroke();
+      }
+
+      // Inner pulsing aperture ring & crystal core
+      const coreGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, outerR * 0.65);
+      coreGlow.addColorStop(0, this.isConnected ? 'rgba(34, 211, 238, 0.7)' : 'rgba(56, 189, 248, 0.45)');
+      coreGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.44, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = this.active ? this.color : '#475569';
+      ctx.globalAlpha = 0.65 + 0.35 * wave;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  class Bumper {
+    constructor(options) {
+      const opts = options || {};
+      this.position = createPosition(opts.col, opts.row);
+      this.cellSize = opts.cellSize || 64;
+      this.width = typeof opts.width === 'number' ? opts.width : this.cellSize * 0.74;
+      this.height = typeof opts.height === 'number' ? opts.height : 10;
+      this.rotation = typeof opts.rotation === 'number' ? opts.rotation : 45;
+      this.type = opts.type || 'fixed';
+    }
+
+    syncScreenPosition(board) {
+      if (!board) return;
+      const coords = board.gridToScreen(this.position.col, this.position.row);
+      this.position.x = coords.centerX;
+      this.position.y = coords.centerY;
+      this.cellSize = coords.cellSize;
+      this.width = coords.cellSize * 0.74;
+      this.height = Math.max(8, Math.round(coords.cellSize * 0.16));
+    }
+
+    update() {
+      // Reserved for future bumper rotation/animation states
+    }
+
+    render(ctx) {
+      if (!ctx) return;
+      const { x, y } = this.position;
+      const rad = (this.rotation * Math.PI) / 180;
+      const halfW = this.width * 0.5;
+      const halfH = this.height * 0.5;
+      const isMovable = this.type === 'movable';
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Precision turntable socket beneath the angled bumper wall
+      ctx.strokeStyle = isMovable
+        ? 'rgba(34, 211, 238, 0.26)'
+        : 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.cellSize * 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.rotate(rad);
+
+      // Subtle reflective cyan edge aura
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.fillRect(-halfW - 1, -halfH - 2, this.width + 2, this.height + 4);
+
+      // Metallic bumper wall body
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-halfW, -halfH, this.width, this.height);
+      ctx.strokeRect(-halfW, -halfH, this.width, this.height);
+
+      // Glowing cyan optical mirror edges (top & bottom reflective faces)
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.moveTo(-halfW + 2, -halfH);
+      ctx.lineTo(halfW - 2, -halfH);
+      ctx.moveTo(-halfW + 2, halfH);
+      ctx.lineTo(halfW - 2, halfH);
+      ctx.stroke();
+
+      // Center mount pin (tungsten for fixed, cyan for movable)
+      ctx.fillStyle = isMovable ? '#22d3ee' : '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  global.LaserViaduct = global.LaserViaduct || {};
+  global.LaserViaduct.LaserEmitter = LaserEmitter;
+  global.LaserViaduct.TargetReceiver = TargetReceiver;
+  global.LaserViaduct.Bumper = Bumper;
+})(window);

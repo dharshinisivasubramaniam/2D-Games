@@ -329,6 +329,10 @@
       this.canvas.width = LOGICAL_WIDTH * dpr;
       this.canvas.height = LOGICAL_HEIGHT * dpr;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (this.scene && this.scene.isInitialized) {
+        this.scene.handleViewportResize();
+      }
     }
 
     createOffscreenCanvas(width, height) {
@@ -555,6 +559,14 @@
     }
 
     renderEnvironmentLayer(ctx) {
+      if (this.scene && this.isGameplayViewportActive() && this.scene.isInitialized) {
+        if (this.state.settings.showGrid && this.caches.grid) {
+          ctx.drawImage(this.caches.grid, 0, 0);
+        }
+        this.scene.renderEnvironment(ctx, this.state.settings, this.elapsedTime);
+        return;
+      }
+
       if (this.state.settings.showGrid && this.caches.grid) {
         ctx.drawImage(this.caches.grid, 0, 0);
       }
