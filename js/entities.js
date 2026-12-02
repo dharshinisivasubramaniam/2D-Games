@@ -215,6 +215,7 @@
 
       this.pulsePhase = 0;
       this.activationProgress = this.isConnected ? 1 : 0;
+      this.successBoost = 0;
       this.ringCooldown = 0;
       this.particleCooldown = 0;
       this.activationRings = [];
@@ -330,12 +331,33 @@
       this.isConnected = false;
       this.active = false;
       this.activationProgress = 0;
+      this.successBoost = 0;
       this.pulsePhase = 0;
       this.ringCooldown = 0;
       this.particleCooldown = 0;
       this.activationRings.length = 0;
       this.particles.length = 0;
       this.lastHitPoint = null;
+    }
+
+    spawnSuccessBurst() {
+      const outerR = this.getHousingRadius();
+      this.successBoost = 1;
+      this.activationRings.push({
+        radius: this.getApertureRadius() * 0.7,
+        maxRadius: outerR * 2.35,
+        age: 0,
+        duration: 0.9,
+        isTungsten: false,
+      });
+      this.activationRings.push({
+        radius: this.getApertureRadius() * 0.9,
+        maxRadius: outerR * 1.9,
+        age: 0,
+        duration: 0.75,
+        isTungsten: true,
+      });
+      this.spawnActivationParticles(12);
     }
 
     spawnRecognitionRing(isTungstenAccent) {
@@ -350,7 +372,7 @@
     }
 
     spawnActivationParticles(count) {
-      const maxParticles = 16;
+      const maxParticles = 24;
       const cs = this.cellSize;
       const apertureR = this.getApertureRadius();
 
@@ -431,10 +453,24 @@
       const outerR = this.getHousingRadius();
       const apertureR = this.getApertureRadius();
       const act = this.activationProgress;
+      const boost = this.successBoost || 0;
       const wave = 0.5 + 0.5 * Math.sin(this.pulsePhase);
 
       ctx.save();
       ctx.translate(x, y);
+
+      // Success sequence ambient receiver glow
+      if (boost > 0.01) {
+        const boostR = outerR * (1.8 + 0.3 * wave);
+        const boostGlow = ctx.createRadialGradient(0, 0, apertureR * 0.4, 0, 0, boostR);
+        boostGlow.addColorStop(0, `rgba(34, 211, 238, ${(0.34 * boost).toFixed(3)})`);
+        boostGlow.addColorStop(0.55, `rgba(56, 189, 248, ${(0.16 * boost).toFixed(3)})`);
+        boostGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = boostGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, boostR, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Expanding recognition rings (cyan + tungsten)
       for (let i = 0; i < this.activationRings.length; i++) {

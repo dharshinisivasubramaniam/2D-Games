@@ -36,6 +36,12 @@
       this.boundHandleFrame = this.handleFrame.bind(this);
       this.boundHandleResize = this.resizeCanvas.bind(this);
       this.boundHandleVisibility = this.handleVisibilityChange.bind(this);
+
+      if (this.scene && typeof this.scene.setCompletionCallback === 'function') {
+        this.scene.setCompletionCallback(() => {
+          this.completeLevel();
+        });
+      }
     }
 
     init(onStateChange) {
@@ -104,14 +110,26 @@
 
       switch (nextScreen) {
         case SCREENS.MAIN_MENU:
-        case SCREENS.LEVEL_SELECT:
+        case SCREENS.LEVEL_SELECT: {
+          const initialScore =
+            (this.config.SCORING && typeof this.config.SCORING.INITIAL_SCORE === 'number')
+              ? this.config.SCORING.INITIAL_SCORE
+              : 0;
           this.state.gameStarted = false;
           this.state.isPaused = false;
           this.state.targetConnected = false;
+          this.state.levelCompleted = false;
+          this.state.completionTriggered = false;
+          this.state.completionTime = 0;
+          this.state.finalScore = 0;
+          this.state.successfulMoves = 0;
+          this.state.successfulRotations = 0;
+          this.state.score = initialScore;
           if (this.scene) {
             this.scene.destroyGameplay();
           }
           break;
+        }
 
         case SCREENS.GAMEPLAY: {
           this.state.gameStarted = true;
@@ -120,12 +138,23 @@
           if (this.scene && (!this.scene.isInitialized || previousScreen !== SCREENS.PAUSED)) {
             this.scene.initializeLevel(levelConfig);
           }
-          this.syncReceiverHudState(true);
+          this.syncGameplayTelemetry(true);
           break;
         }
 
-        case SCREENS.PAUSED:
         case SCREENS.LEVEL_COMPLETE:
+          this.state.isPaused = true;
+          this.state.isSettingsOpen = false;
+          this.syncGameplayTelemetry(true);
+          if (this.scene) {
+            this.scene.cancelDrag();
+          }
+          if (this.input) {
+            this.input.setCursor('default');
+          }
+          break;
+
+        case SCREENS.PAUSED:
         case SCREENS.GAME_OVER:
           this.state.isPaused = true;
           if (this.scene) {
@@ -166,49 +195,93 @@
         return;
       }
       this.state.currentLevel = targetLevel;
+      this.state.isSettingsOpen = false;
       if (this.scene) {
         this.scene.initializeLevel(this.getActiveLevelConfig());
       }
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
-        this.syncReceiverHudState(true);
+        this.syncGameplayTelemetry(true);
         this.notifyStateChange();
       } else {
-        this.syncReceiverHudState(true);
+        this.syncGameplayTelemetry(true);
         this.transitionTo(this.config.SCREENS.GAMEPLAY);
       }
     }
 
     retryLevel() {
+      this.state.isPaused = false;
+      this.state.isSettingsOpen = false;
       if (this.scene) {
         this.scene.resetGameplay();
       }
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
-        this.syncReceiverHudState(true);
+        this.syncGameplayTelemetry(true);
         this.notifyStateChange();
       } else {
-        this.syncReceiverHudState(true);
+        this.syncGameplayTelemetry(true);
         this.transitionTo(this.config.SCREENS.GAMEPLAY);
       }
     }
 
-    syncReceiverHudState(suppressNotify) {
+    syncGameplayTelemetry(suppressNotify) {
       const connected = Boolean(
         this.scene &&
         typeof this.scene.isReceiverConnected === 'function' &&
         this.scene.isReceiverConnected()
       );
-      if (this.state.targetConnected !== connected) {
+      const summary =
+        this.scene && typeof this.scene.getCompletionSummary === 'function'
+          ? this.scene.getCompletionSummary()
+          : {
+              levelCompleted: false,
+              completionTriggered: false,
+              completionTime: 0,
+              finalScore: 0,
+              successfulMoves: 0,
+              successfulRotations: 0,
+              score: 0,
+            };
+
+      const changed =
+        this.state.targetConnected !== connected ||
+        this.state.levelCompleted !== summary.levelCompleted ||
+        this.state.completionTriggered !== summary.completionTriggered ||
+        this.state.completionTime !== summary.completionTime ||
+        this.state.finalScore !== summary.finalScore ||
+        this.state.successfulMoves !== summary.successfulMoves ||
+        this.state.successfulRotations !== summary.successfulRotations ||
+        this.state.score !== summary.score;
+
+      if (changed) {
         this.state.targetConnected = connected;
+        this.state.levelCompleted = summary.levelCompleted;
+        this.state.completionTriggered = summary.completionTriggered;
+        this.state.completionTime = summary.completionTime;
+        this.state.finalScore = summary.finalScore;
+        this.state.successfulMoves = summary.successfulMoves;
+        this.state.successfulRotations = summary.successfulRotations;
+        this.state.score = summary.score;
+
         if (!suppressNotify) {
           this.notifyStateChange();
         }
-        return true;
       }
-      return false;
+      return changed;
+    }
+
+    syncReceiverHudState(suppressNotify) {
+      return this.syncGameplayTelemetry(suppressNotify);
     }
 
     togglePause() {
       const SCREENS = this.config.SCREENS;
+      if (
+        this.state.levelCompleted ||
+        this.state.completionTriggered ||
+        this.state.currentScreen === SCREENS.LEVEL_COMPLETE
+      ) {
+        return;
+      }
       if (this.state.currentScreen === SCREENS.GAMEPLAY) {
         this.transitionTo(SCREENS.PAUSED);
       } else if (this.state.currentScreen === SCREENS.PAUSED) {
@@ -222,6 +295,7 @@
 
     completeLevel() {
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
+        this.syncGameplayTelemetry(true);
         this.transitionTo(this.config.SCREENS.LEVEL_COMPLETE);
       }
     }
@@ -234,6 +308,14 @@
 
     setSettingsOpen(isOpen) {
       const next = Boolean(isOpen);
+      if (
+        next &&
+        (this.state.levelCompleted ||
+          this.state.completionTriggered ||
+          this.state.currentScreen === this.config.SCREENS.LEVEL_COMPLETE)
+      ) {
+        return;
+      }
       if (this.state.isSettingsOpen === next) {
         return;
       }
@@ -265,6 +347,9 @@
       const SCREENS = this.config.SCREENS;
       switch (this.state.currentScreen) {
         case SCREENS.GAMEPLAY:
+          if (this.state.levelCompleted || this.state.completionTriggered) {
+            return;
+          }
           if (this.scene && this.scene.handleEscape()) {
             return;
           }
@@ -353,7 +438,7 @@
         !this.state.isSettingsOpen
       ) {
         this.scene.updateGameplay(deltaTime, this.input);
-        this.syncReceiverHudState(false);
+        this.syncGameplayTelemetry(false);
       }
 
       if (this.input) {
@@ -675,6 +760,12 @@
     }
   }
 
-  global.LaserViaduct = global.LaserViaduct || {};
-  global.LaserViaduct.GameEngine = GameEngine;
-})(window);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { GameEngine };
+  }
+
+  if (global) {
+    global.LaserViaduct = global.LaserViaduct || {};
+    global.LaserViaduct.GameEngine = GameEngine;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

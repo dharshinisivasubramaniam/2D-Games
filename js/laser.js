@@ -184,6 +184,7 @@
 
       this.totalDistance = 0;
       this.pulsePhase = 0;
+      this.successBoost = 0;
 
       if (opts.origin || opts.direction) {
         this.initialize(opts);
@@ -224,6 +225,13 @@
       this.segments.length = 0;
       this.totalDistance = 0;
       this.pulsePhase = 0;
+      this.successBoost = 0;
+    }
+
+    setSuccessBoost(amount) {
+      if (typeof amount === 'number' && Number.isFinite(amount)) {
+        this.successBoost = Math.max(0, Math.min(1, amount));
+      }
     }
 
     trace(bumpers, bounds) {
@@ -342,6 +350,7 @@
       if (!ctx || !this.active || this.segments.length === 0) return;
 
       const pulse = 0.88 + 0.12 * Math.sin(this.pulsePhase);
+      const boost = this.successBoost || 0;
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -354,26 +363,26 @@
         ctx.lineTo(this.segments[i].endX, this.segments[i].endY);
       }
 
-      // Soft outer neon-blue aura
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
-      ctx.lineWidth = this.glowWidth * 1.45;
+      // Soft outer neon-blue aura (brightens cleanly during completion sequence)
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.16 + 0.18 * boost).toFixed(3)})`;
+      ctx.lineWidth = this.glowWidth * (1.45 + 0.5 * boost);
       ctx.stroke();
 
       // Inner cyan glow halo
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.38)';
-      ctx.lineWidth = this.glowWidth * pulse;
+      ctx.strokeStyle = `rgba(34, 211, 238, ${(0.38 + 0.34 * boost).toFixed(3)})`;
+      ctx.lineWidth = this.glowWidth * (pulse + 0.45 * boost);
       ctx.stroke();
 
       // Crisp bright cyan/white beam core
-      ctx.strokeStyle = '#e0faff';
-      ctx.lineWidth = this.coreWidth;
+      ctx.strokeStyle = boost > 0.2 ? '#ffffff' : '#e0faff';
+      ctx.lineWidth = this.coreWidth + 1.1 * boost;
       ctx.stroke();
 
       // Smooth luminous emitter origin & final endpoint caps
       const firstSeg = this.segments[0];
       const lastSeg = this.segments[this.segments.length - 1];
-      this.drawEndpointFlare(ctx, firstSeg.startX, firstSeg.startY, 4.5, pulse);
-      this.drawEndpointFlare(ctx, lastSeg.endX, lastSeg.endY, 5, pulse);
+      this.drawEndpointFlare(ctx, firstSeg.startX, firstSeg.startY, 4.5 + 1.5 * boost, pulse);
+      this.drawEndpointFlare(ctx, lastSeg.endX, lastSeg.endY, 5 + 1.5 * boost, pulse);
 
       // Luminous reflection sparks at each bounce point
       for (let i = 0; i < this.segments.length; i++) {

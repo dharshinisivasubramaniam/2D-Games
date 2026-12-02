@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 6: Receiver detection settings and 5-level laboratory configurations.
+ * Phase 7: Completion, scoring, receiver detection, and 5-level configurations.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.6.0',
-    PHASE_LABEL: 'PHASE 06 — TARGET DETECTION & RECEIVER ACTIVATION',
+    VERSION: '0.7.0',
+    PHASE_LABEL: 'PHASE 07 — PUZZLE COMPLETION & SUCCESS SYSTEM',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -41,6 +41,19 @@
       DEFAULT_ANGULAR_TOLERANCE_DEG: 15,
       ACTIVATION_SPEED: 4.5,
       DEACTIVATION_SPEED: 6.0,
+    }),
+
+    COMPLETION: Object.freeze({
+      CONFIRMATION_DELAY: 0.35,
+      SEQUENCE_DURATION: 0.9,
+      SCREEN_GLOW_ALPHA: 0.22,
+    }),
+
+    SCORING: Object.freeze({
+      INITIAL_SCORE: 0,
+      MOVE_POINTS: 50,
+      ROTATION_POINTS: 25,
+      COMPLETION_BONUS: 500,
     }),
 
     INTERACTION: Object.freeze({
@@ -216,6 +229,10 @@
     ]),
 
     createInitialState() {
+      const initialScore =
+        (CONFIG.SCORING && typeof CONFIG.SCORING.INITIAL_SCORE === 'number')
+          ? CONFIG.SCORING.INITIAL_SCORE
+          : 0;
       return {
         currentScreen: 'MAIN_MENU',
         currentLevel: 1,
@@ -224,7 +241,13 @@
         isPaused: false,
         isSettingsOpen: false,
         targetConnected: false,
-        score: 0,
+        levelCompleted: false,
+        completionTriggered: false,
+        completionTime: 0,
+        finalScore: 0,
+        successfulMoves: 0,
+        successfulRotations: 0,
+        score: initialScore,
         settings: {
           showGrid: true,
           ambientEffects: true,

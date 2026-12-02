@@ -1,10 +1,36 @@
 /**
  * Laser Viaduct — Gameplay Scene
- * Phase 6: Interactive bumper manipulation, continuous laser retracing,
- * and accurate laser-to-receiver detection & activation.
+ * Phase 7: Puzzle completion detection, confirmation delay, scoring system,
+ * success animation sequence, and interactive bumper/laser integration.
  */
 (function (global) {
   'use strict';
+
+  function calculateCompletionScore(stats, scoringConfig, includeBonus) {
+    const s = stats || {};
+    const cfg = scoringConfig || {};
+    const initialScore =
+      typeof cfg.INITIAL_SCORE === 'number'
+        ? cfg.INITIAL_SCORE
+        : (typeof cfg.initialScore === 'number' ? cfg.initialScore : 0);
+    const movePoints =
+      typeof cfg.MOVE_POINTS === 'number'
+        ? cfg.MOVE_POINTS
+        : (typeof cfg.movePoints === 'number' ? cfg.movePoints : 50);
+    const rotationPoints =
+      typeof cfg.ROTATION_POINTS === 'number'
+        ? cfg.ROTATION_POINTS
+        : (typeof cfg.rotationPoints === 'number' ? cfg.rotationPoints : 25);
+    const completionBonus =
+      typeof cfg.COMPLETION_BONUS === 'number'
+        ? cfg.COMPLETION_BONUS
+        : (typeof cfg.completionBonus === 'number' ? cfg.completionBonus : 500);
+
+    const moves = Math.max(0, Number(s.successfulMoves) || 0);
+    const rotations = Math.max(0, Number(s.successfulRotations) || 0);
+    const bonus = includeBonus ? completionBonus : 0;
+    return Math.max(0, initialScore + moves * movePoints + rotations * rotationPoints + bonus);
+  }
 
   class GameplayScene {
     constructor(config) {
@@ -48,6 +74,38 @@
       this.entities = [];
       this.colliders = [];
       this.effects = [];
+      this.successParticles = [];
+      this.screenGlowAlpha = 0;
+      this.onCompletionSequenceFinished = null;
+
+      const compCfg = (config && config.COMPLETION) || {};
+      const scoreCfg = (config && config.SCORING) || {};
+
+      this.completionState = {
+        isConfirming: false,
+        confirmationElapsed: 0,
+        confirmationDelay:
+          typeof compCfg.CONFIRMATION_DELAY === 'number' ? compCfg.CONFIRMATION_DELAY : 0.35,
+        levelCompleted: false,
+        completionTriggered: false,
+        completionTime: 0,
+        sequenceActive: false,
+        sequenceElapsed: 0,
+        sequenceDuration:
+          typeof compCfg.SEQUENCE_DURATION === 'number' ? compCfg.SEQUENCE_DURATION : 0.9,
+        screenPresented: false,
+      };
+
+      const initialScore =
+        typeof scoreCfg.INITIAL_SCORE === 'number' ? scoreCfg.INITIAL_SCORE : 0;
+      this.scoreState = {
+        initialScore,
+        successfulMoves: 0,
+        successfulRotations: 0,
+        completionBonusAwarded: false,
+        currentScore: initialScore,
+        finalScore: 0,
+      };
 
       // Pre-allocated hovered grid cell state (avoids per-frame allocations)
       this.hoveredCell = {
@@ -121,6 +179,7 @@
       this.hoveredCell.col = -1;
       this.hoveredCell.row = -1;
       this.hoveredCell.isChasm = false;
+      this.resetLevelCompletion();
       this.isInitialized = true;
 
       this.initializeLaser();
@@ -241,15 +300,228 @@
 
     updateReceiverState() {
       if (!this.receiver) return false;
-      const intersection = this.checkReceiverIntersection();
-      if (intersection) {
-        const entry = this.validateReceiverEntry(intersection);
-        if (entry && entry.valid) {
-          this.activateReceiver(intersection);
-          return true;
-        }
+      const valid = this.isReceiverConnectionValid();
+      if (valid) {
+        const intersection = this.checkReceiverIntersection();
+        this.activateReceiver(intersection);
+        return true;
       }
       this.deactivateReceiver();
+      return false;
+    }
+
+    isReceiverConnectionValid() {
+      if (!this.receiver || !this.laser) return false;
+      const intersection = this.checkReceiverIntersection();
+      if (!intersection) return false;
+      const entry = this.validateReceiverEntry(intersection);
+      return Boolean(entry && entry.valid);
+    }
+
+    /* =========================================================
+       Puzzle Completion, Scoring & Success Sequence (Phase 07)
+       ========================================================= */
+    setCompletionCallback(callback) {
+      this.onCompletionSequenceFinished =
+        typeof callback === 'function' ? callback : null;
+    }
+
+    isInputLocked() {
+      return Boolean(
+        this.completionState.levelCompleted || this.completionState.completionTriggered
+      );
+    }
+
+    calculateScore(includeBonus) {
+      const scoreCfg = (this.config && this.config.SCORING) || {};
+      return calculateCompletionScore(
+        {
+          successfulMoves: this.scoreState.successfulMoves,
+          successfulRotations: this.scoreState.successfulRotations,
+        },
+        {
+          INITIAL_SCORE: this.scoreState.initialScore,
+          MOVE_POINTS: scoreCfg.MOVE_POINTS,
+          ROTATION_POINTS: scoreCfg.ROTATION_POINTS,
+          COMPLETION_BONUS: scoreCfg.COMPLETION_BONUS,
+        },
+        Boolean(includeBonus)
+      );
+    }
+
+    getCompletionSummary() {
+      return {
+        levelCompleted: this.completionState.levelCompleted,
+        completionTriggered: this.completionState.completionTriggered,
+        completionTime: this.completionState.completionTime,
+        finalScore: this.scoreState.finalScore,
+        successfulMoves: this.scoreState.successfulMoves,
+        successfulRotations: this.scoreState.successfulRotations,
+        score: this.scoreState.currentScore,
+      };
+    }
+
+    checkLevelCompletion() {
+      if (!this.isInitialized || this.isInputLocked()) {
+        return false;
+      }
+      if (!this.receiver || !this.receiver.isConnected || !this.receiver.active) {
+        return false;
+      }
+      return this.isReceiverConnectionValid();
+    }
+
+    triggerLevelCompletion() {
+      if (this.completionState.completionTriggered || this.completionState.levelCompleted) {
+        return false;
+      }
+      if (!this.checkLevelCompletion()) {
+        return false;
+      }
+
+      this.completionState.levelCompleted = true;
+      this.completionState.completionTriggered = true;
+      this.completionState.isConfirming = false;
+      this.completionState.completionTime = Number(this.sceneTime.toFixed(3));
+      this.completionState.sequenceActive = true;
+      this.completionState.sequenceElapsed = 0;
+      this.completionState.screenPresented = false;
+
+      // Stop accepting bumper manipulation immediately
+      this.cancelDrag();
+      this.clearSelection();
+      if (this.hoveredBumper) {
+        this.hoveredBumper.isHovered = false;
+        this.hoveredBumper = null;
+      }
+      this.hoveredCell.active = false;
+
+      // Award completion score once
+      if (!this.scoreState.completionBonusAwarded) {
+        this.scoreState.completionBonusAwarded = true;
+        this.scoreState.finalScore = this.calculateScore(true);
+        this.scoreState.currentScore = this.scoreState.finalScore;
+      }
+
+      // Trigger lightweight success sequence
+      if (this.laser && typeof this.laser.setSuccessBoost === 'function') {
+        this.laser.setSuccessBoost(1);
+      }
+      if (this.receiver && typeof this.receiver.spawnSuccessBurst === 'function') {
+        this.receiver.spawnSuccessBurst();
+      }
+      this.spawnSuccessEffects();
+
+      return true;
+    }
+
+    resetLevelCompletion() {
+      const compCfg = (this.config && this.config.COMPLETION) || {};
+      const scoreCfg = (this.config && this.config.SCORING) || {};
+      const initialScore =
+        typeof scoreCfg.INITIAL_SCORE === 'number' ? scoreCfg.INITIAL_SCORE : 0;
+
+      this.completionState.isConfirming = false;
+      this.completionState.confirmationElapsed = 0;
+      this.completionState.confirmationDelay =
+        typeof compCfg.CONFIRMATION_DELAY === 'number' ? compCfg.CONFIRMATION_DELAY : 0.35;
+      this.completionState.levelCompleted = false;
+      this.completionState.completionTriggered = false;
+      this.completionState.completionTime = 0;
+      this.completionState.sequenceActive = false;
+      this.completionState.sequenceElapsed = 0;
+      this.completionState.sequenceDuration =
+        typeof compCfg.SEQUENCE_DURATION === 'number' ? compCfg.SEQUENCE_DURATION : 0.9;
+      this.completionState.screenPresented = false;
+
+      this.scoreState.initialScore = initialScore;
+      this.scoreState.successfulMoves = 0;
+      this.scoreState.successfulRotations = 0;
+      this.scoreState.completionBonusAwarded = false;
+      this.scoreState.currentScore = initialScore;
+      this.scoreState.finalScore = 0;
+
+      this.successParticles.length = 0;
+      this.screenGlowAlpha = 0;
+      if (this.laser && typeof this.laser.setSuccessBoost === 'function') {
+        this.laser.setSuccessBoost(0);
+      }
+    }
+
+    spawnSuccessEffects() {
+      if (!this.receiver) return;
+      const { x, y } = this.receiver.position;
+      const cs = this.board ? this.board.cellSize : 64;
+      const compCfg = (this.config && this.config.COMPLETION) || {};
+      this.screenGlowAlpha =
+        typeof compCfg.SCREEN_GLOW_ALPHA === 'number' ? compCfg.SCREEN_GLOW_ALPHA : 0.22;
+
+      const count = 18;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+        const speed = cs * (0.45 + Math.random() * 0.75);
+        this.successParticles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 1.5 + Math.random() * 1.8,
+          age: 0,
+          duration: 0.6 + Math.random() * 0.4,
+          isTungsten: i % 4 === 0,
+        });
+      }
+    }
+
+    updateCompletionState(deltaTime) {
+      if (!this.isInitialized) return false;
+      const dt = Math.max(0, deltaTime || 0);
+
+      if (this.completionState.completionTriggered) {
+        if (this.completionState.sequenceActive) {
+          this.completionState.sequenceElapsed += dt;
+          const progress = Math.min(
+            1,
+            this.completionState.sequenceDuration > 0
+              ? this.completionState.sequenceElapsed / this.completionState.sequenceDuration
+              : 1
+          );
+
+          const compCfg = (this.config && this.config.COMPLETION) || {};
+          const maxGlow =
+            typeof compCfg.SCREEN_GLOW_ALPHA === 'number' ? compCfg.SCREEN_GLOW_ALPHA : 0.22;
+          // Subtle screen illumination pulse peaking early and settling cleanly
+          this.screenGlowAlpha = maxGlow * Math.sin(progress * Math.PI * 0.85 + 0.15);
+
+          if (
+            this.completionState.sequenceElapsed >= this.completionState.sequenceDuration &&
+            !this.completionState.screenPresented
+          ) {
+            this.completionState.sequenceActive = false;
+            this.completionState.screenPresented = true;
+            this.screenGlowAlpha = maxGlow * 0.25;
+            if (typeof this.onCompletionSequenceFinished === 'function') {
+              this.onCompletionSequenceFinished(this.getCompletionSummary());
+            }
+          }
+        }
+        return true;
+      }
+
+      if (this.checkLevelCompletion()) {
+        this.completionState.isConfirming = true;
+        this.completionState.confirmationElapsed += dt;
+        if (
+          this.completionState.confirmationElapsed >= this.completionState.confirmationDelay
+        ) {
+          this.triggerLevelCompletion();
+          return true;
+        }
+      } else {
+        this.completionState.isConfirming = false;
+        this.completionState.confirmationElapsed = 0;
+      }
+
       return false;
     }
 
@@ -314,7 +586,7 @@
     }
 
     beginDrag(bumper, pointerX, pointerY) {
-      if (!bumper || !bumper.isMovable()) return;
+      if (this.isInputLocked() || !bumper || !bumper.isMovable()) return false;
 
       this.selectBumper(bumper);
       bumper.isDragSource = true;
@@ -387,6 +659,8 @@
         bumper.position.col = this.dragState.targetCol;
         bumper.position.row = this.dragState.targetRow;
         bumper.syncScreenPosition(this.board);
+        this.scoreState.successfulMoves += 1;
+        this.scoreState.currentScore = this.calculateScore(false);
         this.spawnPlacementEffect(bumper.position.x, bumper.position.y);
         this.retraceLaser();
       }
@@ -406,10 +680,17 @@
     }
 
     rotateSelectedBumper(deltaDeg) {
-      if (!this.selectedBumper || !this.selectedBumper.isMovable() || this.dragState.active) {
+      if (
+        this.isInputLocked() ||
+        !this.selectedBumper ||
+        !this.selectedBumper.isMovable() ||
+        this.dragState.active
+      ) {
         return false;
       }
       if (this.selectedBumper.rotateBy(deltaDeg)) {
+        this.scoreState.successfulRotations += 1;
+        this.scoreState.currentScore = this.calculateScore(false);
         this.spawnPlacementEffect(
           this.selectedBumper.position.x,
           this.selectedBumper.position.y
@@ -443,6 +724,18 @@
 
     handlePointerInteraction(inputManager) {
       if (!inputManager || !this.board) return;
+
+      if (this.isInputLocked()) {
+        this.cancelDrag();
+        this.clearSelection();
+        if (this.hoveredBumper) {
+          this.hoveredBumper.isHovered = false;
+          this.hoveredBumper = null;
+        }
+        this.hoveredCell.active = false;
+        inputManager.setCursor('default');
+        return;
+      }
 
       const pointer = inputManager.getPointer();
 
@@ -512,7 +805,7 @@
     }
 
     handleKeyboardInteraction(inputManager) {
-      if (!inputManager || this.dragState.active) return;
+      if (!inputManager || this.dragState.active || this.isInputLocked()) return;
 
       if (this.selectedBumper && inputManager.wasKeyJustPressed('KeyR')) {
         const step =
@@ -561,6 +854,19 @@
       }
 
       this.updateLaser(deltaTime);
+      this.updateCompletionState(deltaTime);
+
+      for (let i = this.successParticles.length - 1; i >= 0; i--) {
+        const pt = this.successParticles[i];
+        pt.age += deltaTime;
+        pt.x += pt.vx * deltaTime;
+        pt.y += pt.vy * deltaTime;
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        if (pt.age >= pt.duration) {
+          this.successParticles.splice(i, 1);
+        }
+      }
     }
 
     renderEnvironment(ctx, settings, elapsedTime) {
@@ -588,6 +894,37 @@
 
     renderEffects(ctx) {
       if (!this.isInitialized) return;
+
+      // Subtle screen illumination during completion sequence
+      if (this.screenGlowAlpha > 0.004 && this.config && this.config.CANVAS) {
+        const { LOGICAL_WIDTH: w, LOGICAL_HEIGHT: h } = this.config.CANVAS;
+        ctx.save();
+        if (this.receiver) {
+          const rx = this.receiver.position.x;
+          const ry = this.receiver.position.y;
+          const glow = ctx.createRadialGradient(rx, ry, 10, rx, ry, w * 0.55);
+          glow.addColorStop(0, `rgba(34, 211, 238, ${this.screenGlowAlpha.toFixed(3)})`);
+          glow.addColorStop(0.45, `rgba(56, 189, 248, ${(this.screenGlowAlpha * 0.35).toFixed(3)})`);
+          glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, w, h);
+        }
+        ctx.restore();
+      }
+
+      // Completion particle burst
+      for (let i = 0; i < this.successParticles.length; i++) {
+        const pt = this.successParticles[i];
+        const t = pt.age / pt.duration;
+        const alpha = Math.max(0, (1 - t) * 0.9);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.isTungsten ? '#fbbf24' : '#e0faff';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.radius * (1 - t * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       for (let i = 0; i < this.effects.length; i++) {
         const effect = this.effects[i];
@@ -681,6 +1018,7 @@
 
     resetGameplay() {
       if (!this.isInitialized) return;
+      this.resetLevelCompletion();
       this.resetReceiver();
       if (this.board) {
         this.board.resetBoard();
@@ -700,6 +1038,7 @@
         this.laser.reset();
         this.laser = null;
       }
+      this.resetLevelCompletion();
       this.resetReceiver();
       this.emitter = null;
       this.receiver = null;
@@ -707,6 +1046,7 @@
       this.entities.length = 0;
       this.colliders.length = 0;
       this.effects.length = 0;
+      this.successParticles.length = 0;
       this.lastGeometrySignature = '';
       this.hoveredCell.active = false;
       this.hoveredCell.col = -1;
@@ -718,11 +1058,12 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { GameplayScene };
+    module.exports = { GameplayScene, calculateCompletionScore };
   }
 
   if (global) {
     global.LaserViaduct = global.LaserViaduct || {};
     global.LaserViaduct.GameplayScene = GameplayScene;
+    global.LaserViaduct.ScoreSystem = { calculateCompletionScore };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

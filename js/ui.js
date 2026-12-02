@@ -43,6 +43,11 @@
         hudChamberTitle: document.getElementById('hud-chamber-title'),
         hudTargetStatus: document.getElementById('hud-target-status'),
         hudTargetText: document.getElementById('hud-target-text'),
+        completeChamberLabel: document.getElementById('complete-chamber-label'),
+        completeStatusText: document.getElementById('complete-status-text'),
+        completeFinalScore: document.getElementById('complete-final-score'),
+        completeMoves: document.getElementById('complete-moves'),
+        completeRotations: document.getElementById('complete-rotations'),
         footerVersion: document.getElementById('footer-version'),
         footerPhase: document.getElementById('footer-phase'),
         btnPlay: document.getElementById('btn-play'),
@@ -53,6 +58,7 @@
         btnBackMenu: document.getElementById('btn-back-menu'),
         btnResume: document.getElementById('btn-resume'),
         btnPauseMenu: document.getElementById('btn-pause-menu'),
+        btnReplayLevel: document.getElementById('btn-replay-level'),
         btnNextLevel: document.getElementById('btn-next-level'),
         btnCompleteMenu: document.getElementById('btn-complete-menu'),
         btnRetryLevel: document.getElementById('btn-retry-level'),
@@ -104,9 +110,17 @@
         this.handlers.onReturnToMenu();
       });
 
+      if (el.btnReplayLevel) {
+        el.btnReplayLevel.addEventListener('click', () => {
+          this.handlers.onRetryLevel();
+        });
+      }
+
       if (el.btnNextLevel) {
         el.btnNextLevel.addEventListener('click', () => {
-          this.handlers.onNextLevel();
+          if (!el.btnNextLevel.disabled) {
+            this.handlers.onNextLevel();
+          }
         });
       }
 
@@ -271,12 +285,54 @@
           : 'TARGET: DISCONNECTED';
       }
 
+      const isCompletedLock = Boolean(
+        state.levelCompleted ||
+        state.completionTriggered ||
+        screen === SCREENS.LEVEL_COMPLETE
+      );
+
+      if (this.elements.btnPause) {
+        this.elements.btnPause.disabled = isCompletedLock;
+      }
+      if (this.elements.btnSettings) {
+        this.elements.btnSettings.disabled = isCompletedLock;
+      }
+
+      if (this.elements.completeChamberLabel && activeLevel) {
+        this.elements.completeChamberLabel.textContent =
+          `${activeLevel.code} // ${activeLevel.name}`;
+      }
+      if (this.elements.completeStatusText) {
+        this.elements.completeStatusText.textContent =
+          'COMPLETED // OPTICAL LINK STABILIZED';
+      }
+      if (this.elements.completeFinalScore) {
+        this.elements.completeFinalScore.textContent =
+          String(state.finalScore || 0).padStart(4, '0');
+      }
+      if (this.elements.completeMoves) {
+        this.elements.completeMoves.textContent = String(state.successfulMoves || 0);
+      }
+      if (this.elements.completeRotations) {
+        this.elements.completeRotations.textContent = String(state.successfulRotations || 0);
+      }
+      if (this.elements.btnNextLevel) {
+        this.elements.btnNextLevel.disabled = true;
+        this.elements.btnNextLevel.setAttribute('aria-disabled', 'true');
+      }
+
       this.elements.toggleGrid.checked = state.settings.showGrid;
       this.elements.toggleAmbient.checked = state.settings.ambientEffects;
       this.elements.toggleAudio.checked = state.settings.audioEnabled;
     }
   }
 
-  global.LaserViaduct = global.LaserViaduct || {};
-  global.LaserViaduct.UIController = UIController;
-})(window);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { UIController };
+  }
+
+  if (global) {
+    global.LaserViaduct = global.LaserViaduct || {};
+    global.LaserViaduct.UIController = UIController;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

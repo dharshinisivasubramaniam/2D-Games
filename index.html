@@ -154,13 +154,39 @@
 
       <!-- Level Complete Overlay -->
       <section id="level-complete-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Chamber Complete">
-        <div class="modal-card modal-card--compact">
-          <p class="modal-eyebrow">VIADUCT ALIGNED</p>
-          <h2 class="modal-title">CHAMBER COMPLETE</h2>
-          <p id="level-complete-desc" class="modal-desc">Optical pathway stabilized across the chasm.</p>
-          <div class="modal-actions">
-            <button id="btn-next-level" class="play-btn play-btn--compact" type="button">
-              <span class="play-btn__text">NEXT CHAMBER</span>
+        <div class="modal-card modal-card--complete">
+          <div class="complete-header">
+            <p class="modal-eyebrow complete-eyebrow">VIADUCT ALIGNED</p>
+            <h2 class="modal-title">CHAMBER COMPLETE</h2>
+            <p id="complete-chamber-label" class="complete-chamber">CH-01 // Tube Array I</p>
+          </div>
+
+          <div class="complete-status-pill" role="status">
+            <span class="hud-status-dot" aria-hidden="true"></span>
+            <span id="complete-status-text">COMPLETED // OPTICAL LINK STABILIZED</span>
+          </div>
+
+          <div class="complete-stats" role="list" aria-label="Chamber Performance Telemetry">
+            <div class="complete-stat complete-stat--primary" role="listitem">
+              <span class="complete-stat__label">FINAL SCORE</span>
+              <span id="complete-final-score" class="complete-stat__value">0550</span>
+            </div>
+            <div class="complete-stat" role="listitem">
+              <span class="complete-stat__label">BUMPER MOVES</span>
+              <span id="complete-moves" class="complete-stat__value">0</span>
+            </div>
+            <div class="complete-stat" role="listitem">
+              <span class="complete-stat__label">ROTATIONS</span>
+              <span id="complete-rotations" class="complete-stat__value">0</span>
+            </div>
+          </div>
+
+          <div class="modal-actions complete-actions">
+            <button id="btn-replay-level" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">REPLAY</span>
+            </button>
+            <button id="btn-next-level" class="secondary-btn is-disabled-placeholder" type="button" disabled aria-disabled="true" title="Available in next phase">
+              NEXT CHAMBER
             </button>
             <button id="btn-complete-menu" class="secondary-btn" type="button">MAIN MENU</button>
           </div>
