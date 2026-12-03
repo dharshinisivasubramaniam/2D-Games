@@ -864,6 +864,16 @@
       }
     }
 
+    if (Array.isArray(arguments[7])) {
+      const anodes = arguments[7];
+      for (let i = 0; i < anodes.length; i++) {
+        const anode = anodes[i];
+        if (anode && anode.position && anode.position.col === col && anode.position.row === row) {
+          return { valid: false, reason: 'OCCUPIED' };
+        }
+      }
+    }
+
     return { valid: true, reason: 'VALID' };
   }
 
@@ -1090,10 +1100,343 @@
     }
   }
 
+  /* =========================================================
+     Glass Anode Thermal Hazard & Laser Exposure (Phase 09)
+     ========================================================= */
+  class GlassAnode {
+    constructor(options) {
+      const opts = options || {};
+      this.position = createPosition(opts.col, opts.row);
+      this.cellSize = opts.cellSize || 64;
+      this.radiusRatio =
+        typeof opts.radiusRatio === 'number' ? opts.radiusRatio : 0.28;
+      this.radius =
+        typeof opts.radius === 'number'
+          ? opts.radius
+          : this.cellSize * this.radiusRatio;
+
+      this.ambientTemperature =
+        typeof opts.ambientTemperature === 'number' ? opts.ambientTemperature : 22;
+      this.maxTemperature =
+        typeof opts.maxTemperature === 'number' ? opts.maxTemperature : 100;
+      this.heatingRate =
+        typeof opts.heatingRate === 'number' ? opts.heatingRate : 28;
+      this.coolingRate =
+        typeof opts.coolingRate === 'number' ? opts.coolingRate : 14;
+      this.temperatureDecayRate =
+        typeof opts.temperatureDecayRate === 'number' ? opts.temperatureDecayRate : 0.35;
+
+      this.warningThreshold =
+        typeof opts.warningThreshold === 'number' ? opts.warningThreshold : 60;
+      this.criticalThreshold =
+        typeof opts.criticalThreshold === 'number' ? opts.criticalThreshold : 85;
+      this.overheatThreshold =
+        typeof opts.overheatThreshold === 'number'
+          ? opts.overheatThreshold
+          : this.maxTemperature;
+
+      this.temperature =
+        typeof opts.temperature === 'number'
+          ? opts.temperature
+          : this.ambientTemperature;
+      this.heatExposure = 0;
+      this.isOverheated = false;
+      this.isWarning = false;
+      this.isCritical = false;
+      this.isActive = opts.isActive !== undefined ? Boolean(opts.isActive) : true;
+      this.cooldownProgress = 0;
+      this.thermalState = 'NORMAL';
+      this.pulsePhase = 0;
+
+      this.checkThermalState();
+    }
+
+    syncScreenPosition(board) {
+      if (!board) return;
+      const coords = board.gridToScreen(this.position.col, this.position.row);
+      this.position.x = coords.centerX;
+      this.position.y = coords.centerY;
+      this.cellSize = coords.cellSize;
+      this.radius = coords.cellSize * this.radiusRatio;
+    }
+
+    setHeatExposure(exposure) {
+      this.heatExposure =
+        typeof exposure === 'number' && Number.isFinite(exposure) && exposure > 0
+          ? exposure
+          : 0;
+    }
+
+    applyHeat(amount) {
+      if (!(typeof amount === 'number' && Number.isFinite(amount) && amount > 0)) {
+        return this.temperature;
+      }
+      this.temperature = Math.min(this.maxTemperature, this.temperature + amount);
+      this.checkThermalState();
+      return this.temperature;
+    }
+
+    applyCooling(amount) {
+      if (!(typeof amount === 'number' && Number.isFinite(amount) && amount > 0)) {
+        return this.temperature;
+      }
+      this.temperature = Math.max(this.ambientTemperature, this.temperature - amount);
+      this.checkThermalState();
+      return this.temperature;
+    }
+
+    updateTemperature(deltaTime) {
+      if (!(typeof deltaTime === 'number' && Number.isFinite(deltaTime) && deltaTime > 0)) {
+        return this.temperature;
+      }
+
+      if (this.isOverheated || !this.isActive) {
+        this.checkThermalState();
+        return this.temperature;
+      }
+
+      if (this.heatExposure > 0) {
+        const heatDelta = this.heatingRate * this.heatExposure * deltaTime;
+        this.applyHeat(heatDelta);
+      } else if (this.temperature > this.ambientTemperature) {
+        // Exact analytical integration of dT/dt = -coolingRate - decayRate*(T - ambient)
+        // Guarantees deltaTime step-size invariance (single step dt == N steps dt/N)
+        const excess0 = this.temperature - this.ambientTemperature;
+        const k = Math.max(0, this.temperatureDecayRate);
+        const c = Math.max(0, this.coolingRate);
+        let nextExcess;
+        if (k > 1e-9) {
+          nextExcess = (excess0 + c / k) * Math.exp(-k * deltaTime) - c / k;
+        } else {
+          nextExcess = excess0 - c * deltaTime;
+        }
+        const nextTemp = this.ambientTemperature + Math.max(0, nextExcess);
+        const coolingAmount = Math.max(0, this.temperature - nextTemp);
+        this.applyCooling(coolingAmount);
+      } else {
+        this.checkThermalState();
+      }
+
+      return this.temperature;
+    }
+
+    checkThermalState() {
+      const span = Math.max(1e-6, this.overheatThreshold - this.ambientTemperature);
+      const clampedExcess = Math.max(0, this.temperature - this.ambientTemperature);
+      this.cooldownProgress = Math.max(0, Math.min(1, clampedExcess / span));
+
+      if (this.temperature >= this.overheatThreshold) {
+        this.isOverheated = true;
+        this.isCritical = true;
+        this.isWarning = false;
+        this.thermalState = 'OVERHEATED';
+      } else if (this.temperature >= this.criticalThreshold) {
+        this.isOverheated = false;
+        this.isCritical = true;
+        this.isWarning = false;
+        this.thermalState = 'CRITICAL';
+      } else if (this.temperature >= this.warningThreshold) {
+        this.isOverheated = false;
+        this.isCritical = false;
+        this.isWarning = true;
+        this.thermalState = 'WARNING';
+      } else {
+        this.isOverheated = false;
+        this.isCritical = false;
+        this.isWarning = false;
+        this.thermalState = 'NORMAL';
+      }
+
+      return this.thermalState;
+    }
+
+    resetTemperature() {
+      this.temperature = this.ambientTemperature;
+      this.heatExposure = 0;
+      this.isOverheated = false;
+      this.isWarning = false;
+      this.isCritical = false;
+      this.isActive = true;
+      this.cooldownProgress = 0;
+      this.pulsePhase = 0;
+      this.thermalState = 'NORMAL';
+    }
+
+    isSafe() {
+      return !this.isOverheated && this.temperature < this.warningThreshold;
+    }
+
+    update(deltaTime) {
+      if (!(deltaTime > 0)) return;
+      const pulseSpeed =
+        this.thermalState === 'OVERHEATED'
+          ? 9.0
+          : (this.thermalState === 'CRITICAL'
+              ? 6.2
+              : (this.thermalState === 'WARNING' ? 3.2 : 1.8));
+      this.pulsePhase += deltaTime * pulseSpeed;
+    }
+
+    render(ctx) {
+      if (!ctx) return;
+      const { x, y } = this.position;
+      const r = this.radius;
+      const heat = this.cooldownProgress;
+      const wave = 0.5 + 0.5 * Math.sin(this.pulsePhase);
+
+      let ringRgb = '34, 211, 238';
+      let filamentColor = 'rgba(245, 158, 11, 0.55)';
+      let glowRgb = '34, 211, 238';
+      let glowAlpha = 0.14 + 0.12 * wave;
+
+      if (this.thermalState === 'WARNING') {
+        ringRgb = '245, 158, 11';
+        filamentColor = '#fbbf24';
+        glowRgb = '245, 158, 11';
+        glowAlpha = 0.28 + 0.22 * wave;
+      } else if (this.thermalState === 'CRITICAL') {
+        ringRgb = '239, 68, 68';
+        filamentColor = '#fb923c';
+        glowRgb = '239, 68, 68';
+        glowAlpha = 0.42 + 0.32 * wave;
+      } else if (this.thermalState === 'OVERHEATED') {
+        ringRgb = '248, 113, 113';
+        filamentColor = '#fef08a';
+        glowRgb = '239, 68, 68';
+        glowAlpha = 0.58 + 0.34 * wave;
+      }
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Temperature-dependent outer thermal halo
+      const haloR = r * (1.3 + heat * 0.45 + wave * (0.08 + heat * 0.12));
+      const halo = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, haloR);
+      halo.addColorStop(0, `rgba(${glowRgb}, ${glowAlpha.toFixed(3)})`);
+      halo.addColorStop(1, `rgba(${glowRgb}, 0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Socket ring
+      ctx.strokeStyle = `rgba(${ringRgb}, ${(0.28 + 0.42 * heat + 0.16 * wave).toFixed(3)})`;
+      ctx.lineWidth = this.isCritical || this.isOverheated ? 1.8 : 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Cylindrical glass anode silhouette
+      const cylW = r * 1.05;
+      const cylH = r * 1.48;
+      const capH = Math.max(3, cylH * 0.16);
+
+      // Glass tube interior
+      ctx.fillStyle = 'rgba(13, 22, 38, 0.85)';
+      ctx.strokeStyle = `rgba(${ringRgb}, ${(0.45 + 0.45 * heat).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-cylW * 0.5, -cylH * 0.5, cylW, cylH);
+      ctx.strokeRect(-cylW * 0.5, -cylH * 0.5, cylW, cylH);
+
+      // Warm tungsten filament inside glass cylinder
+      ctx.strokeStyle = filamentColor;
+      ctx.lineWidth = 1.6 + heat * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(0, -cylH * 0.32);
+      ctx.lineTo(-cylW * 0.16, -cylH * 0.1);
+      ctx.lineTo(cylW * 0.16, cylH * 0.1);
+      ctx.lineTo(0, cylH * 0.32);
+      ctx.stroke();
+
+      // Subtle filament core glow
+      const coreGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 0.72);
+      const amberAlpha = 0.12 + heat * 0.55;
+      coreGlow.addColorStop(0, `rgba(${this.isCritical || this.isOverheated ? '251, 146, 60' : '245, 158, 11'}, ${amberAlpha.toFixed(3)})`);
+      coreGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Metallic top & bottom anode end-caps
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(-cylW * 0.56, -cylH * 0.5, cylW * 1.12, capH);
+      ctx.strokeRect(-cylW * 0.56, -cylH * 0.5, cylW * 1.12, capH);
+      ctx.fillRect(-cylW * 0.56, cylH * 0.5 - capH, cylW * 1.12, capH);
+      ctx.strokeRect(-cylW * 0.56, cylH * 0.5 - capH, cylW * 1.12, capH);
+
+      // Transparent specular glass highlight stripe
+      ctx.strokeStyle = 'rgba(224, 250, 255, 0.34)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-cylW * 0.28, -cylH * 0.3);
+      ctx.lineTo(-cylW * 0.28, cylH * 0.3);
+      ctx.stroke();
+
+      // Overheated ring indicator
+      if (this.isOverheated) {
+        ctx.strokeStyle = `rgba(248, 113, 113, ${(0.55 + 0.4 * wave).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.28 + 0.12 * wave), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function checkAnodeIntersection(segmentsOrBeam, anode) {
+    if (!anode || !anode.position || !anode.isActive) return null;
+
+    const segments = Array.isArray(segmentsOrBeam)
+      ? segmentsOrBeam
+      : (segmentsOrBeam && Array.isArray(segmentsOrBeam.segments) ? segmentsOrBeam.segments : null);
+
+    if (!segments || segments.length === 0) return null;
+
+    const cx = anode.position.x;
+    const cy = anode.position.y;
+    const radius =
+      typeof anode.radius === 'number' && anode.radius > 0
+        ? anode.radius
+        : (anode.cellSize || 64) * 0.28;
+
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (!seg) continue;
+
+      const hit = intersectSegmentCircle(
+        seg.startX,
+        seg.startY,
+        seg.endX,
+        seg.endY,
+        cx,
+        cy,
+        radius
+      );
+      if (hit) {
+        return {
+          intersected: true,
+          segmentIndex: i,
+          segment: seg,
+          point: hit.enterPoint,
+          distanceToCenter: hit.closestDist,
+          exposure: 1,
+        };
+      }
+    }
+
+    return null;
+  }
+
   const exportsObj = {
     LaserEmitter,
     TargetReceiver,
     Bumper,
+    GlassAnode,
     PlacementEffect,
     normalizeAngleDeg,
     shortestAngleDelta,
@@ -1106,6 +1449,7 @@
     activateReceiver,
     deactivateReceiver,
     resetReceiver,
+    checkAnodeIntersection,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -1117,8 +1461,10 @@
     global.LaserViaduct.LaserEmitter = LaserEmitter;
     global.LaserViaduct.TargetReceiver = TargetReceiver;
     global.LaserViaduct.Bumper = Bumper;
+    global.LaserViaduct.GlassAnode = GlassAnode;
     global.LaserViaduct.PlacementEffect = PlacementEffect;
     global.LaserViaduct.EntityHelpers = exportsObj;
     global.LaserViaduct.ReceiverSystem = exportsObj;
+    global.LaserViaduct.ThermalSystem = exportsObj;
   }
 })(typeof window !== 'undefined' ? window : globalThis);

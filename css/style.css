@@ -418,6 +418,104 @@ body {
   color: var(--cyan-electric);
 }
 
+/* Thermal Monitoring HUD */
+.hud-thermal-chip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 196px;
+  padding: 5px 11px;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.hud-thermal-top,
+.hud-thermal-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-thermal-top .hud-label {
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+}
+
+.hud-thermal-state {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.hud-thermal-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+.hud-thermal-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  transition: width 80ms linear, background-color var(--transition-fast);
+}
+
+.hud-thermal-value {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hud-thermal-chip.is-normal {
+  border-color: rgba(34, 211, 238, 0.28);
+}
+
+.hud-thermal-chip.is-normal .hud-thermal-state {
+  color: var(--cyan-electric);
+}
+
+.hud-thermal-chip.is-normal .hud-thermal-fill {
+  background: var(--cyan-electric);
+}
+
+.hud-thermal-chip.is-warning {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(26, 19, 12, 0.85);
+}
+
+.hud-thermal-chip.is-warning .hud-thermal-state {
+  color: var(--tungsten-warm);
+}
+
+.hud-thermal-chip.is-warning .hud-thermal-fill {
+  background: var(--tungsten-warm);
+}
+
+.hud-thermal-chip.is-critical,
+.hud-thermal-chip.is-overheated {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(34, 12, 16, 0.88);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.22);
+}
+
+.hud-thermal-chip.is-critical .hud-thermal-state,
+.hud-thermal-chip.is-overheated .hud-thermal-state {
+  color: #f87171;
+}
+
+.hud-thermal-chip.is-critical .hud-thermal-fill,
+.hud-thermal-chip.is-overheated .hud-thermal-fill {
+  background: #ef4444;
+}
+
 .hud-chamber-title {
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -1099,6 +1197,32 @@ body {
 .hud-btn:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+.modal-card--failure {
+  max-width: 400px;
+  border-color: rgba(239, 68, 68, 0.45);
+  box-shadow:
+    0 24px 60px rgba(2, 6, 16, 0.86),
+    0 0 32px rgba(239, 68, 68, 0.14);
+}
+
+.failure-eyebrow {
+  color: #f87171;
+}
+
+.failure-temp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(38, 14, 18, 0.82);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #fca5a5;
 }
 
 .modal-header {

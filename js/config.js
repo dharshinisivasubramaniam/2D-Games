@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 8: Five-level progression, persistent save config, completion, and scoring.
+ * Phase 9: Thermal hazard system, five-level progression, completion, and scoring.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.8.0',
-    PHASE_LABEL: 'PHASE 08 — LEVEL PROGRESSION & PERSISTENT PROGRESS',
+    VERSION: '0.9.0',
+    PHASE_LABEL: 'PHASE 09 — THERMAL HAZARD & OVERHEATING SYSTEM',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -59,6 +59,18 @@
     STORAGE: Object.freeze({
       PROGRESS_KEY: 'laser_viaduct_progress_v1',
       SAVE_VERSION: 1,
+    }),
+
+    THERMAL: Object.freeze({
+      MAX_TEMPERATURE: 100,
+      AMBIENT_TEMPERATURE: 22,
+      HEATING_RATE: 28,
+      COOLING_RATE: 14,
+      WARNING_THRESHOLD: 60,
+      CRITICAL_THRESHOLD: 85,
+      OVERHEAT_THRESHOLD: 100,
+      TEMPERATURE_DECAY_RATE: 0.35,
+      ANODE_RADIUS_RATIO: 0.28,
     }),
 
     INTERACTION: Object.freeze({
@@ -122,6 +134,9 @@
           Object.freeze({ col: 1, row: 1, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 7, row: 1, rotation: 45, type: 'fixed' }),
         ]),
+        anodes: Object.freeze([
+          Object.freeze({ col: 1, row: 0, heatingRate: 22, coolingRate: 16 }),
+        ]),
       }),
       Object.freeze({
         id: 2,
@@ -146,6 +161,10 @@
           Object.freeze({ col: 4, row: 4, rotation: 135, type: 'fixed' }),
           Object.freeze({ col: 5, row: 1, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 9, row: 1, rotation: 45, type: 'fixed' }),
+        ]),
+        anodes: Object.freeze([
+          Object.freeze({ col: 1, row: 1, heatingRate: 26, coolingRate: 15 }),
+          Object.freeze({ col: 5, row: 2, heatingRate: 26, coolingRate: 15 }),
         ]),
       }),
       Object.freeze({
@@ -172,6 +191,10 @@
           Object.freeze({ col: 5, row: 0, rotation: 45, type: 'fixed' }),
           Object.freeze({ col: 5, row: 4, rotation: 135, type: 'movable' }),
           Object.freeze({ col: 9, row: 3, rotation: 45, type: 'fixed' }),
+        ]),
+        anodes: Object.freeze([
+          Object.freeze({ col: 5, row: 5, heatingRate: 30, coolingRate: 13 }),
+          Object.freeze({ col: 0, row: 2, heatingRate: 30, coolingRate: 13 }),
         ]),
       }),
       Object.freeze({
@@ -200,6 +223,11 @@
           Object.freeze({ col: 5, row: 5, rotation: 45, type: 'movable' }),
           Object.freeze({ col: 6, row: 1, rotation: 135, type: 'fixed' }),
           Object.freeze({ col: 10, row: 1, rotation: 45, type: 'fixed' }),
+        ]),
+        anodes: Object.freeze([
+          Object.freeze({ col: 2, row: 6, heatingRate: 34, coolingRate: 12 }),
+          Object.freeze({ col: 5, row: 6, heatingRate: 34, coolingRate: 12 }),
+          Object.freeze({ col: 8, row: 5, heatingRate: 34, coolingRate: 12 }),
         ]),
       }),
       Object.freeze({
@@ -230,6 +258,11 @@
           Object.freeze({ col: 7, row: 3, rotation: 135, type: 'movable' }),
           Object.freeze({ col: 10, row: 4, rotation: 45, type: 'fixed' }),
         ]),
+        anodes: Object.freeze([
+          Object.freeze({ col: 7, row: 5, heatingRate: 38, coolingRate: 11 }),
+          Object.freeze({ col: 4, row: 5, heatingRate: 38, coolingRate: 11 }),
+          Object.freeze({ col: 1, row: 6, heatingRate: 38, coolingRate: 11 }),
+        ]),
       }),
     ]),
 
@@ -238,6 +271,14 @@
         (CONFIG.SCORING && typeof CONFIG.SCORING.INITIAL_SCORE === 'number')
           ? CONFIG.SCORING.INITIAL_SCORE
           : 0;
+      const ambientTemp =
+        (CONFIG.THERMAL && typeof CONFIG.THERMAL.AMBIENT_TEMPERATURE === 'number')
+          ? CONFIG.THERMAL.AMBIENT_TEMPERATURE
+          : 22;
+      const maxTemp =
+        (CONFIG.THERMAL && typeof CONFIG.THERMAL.MAX_TEMPERATURE === 'number')
+          ? CONFIG.THERMAL.MAX_TEMPERATURE
+          : 100;
       return {
         currentScreen: 'MAIN_MENU',
         currentLevel: 1,
@@ -260,6 +301,12 @@
         finalScore: 0,
         successfulMoves: 0,
         successfulRotations: 0,
+        anodeTemperature: ambientTemp,
+        maxAnodeTemperature: maxTemp,
+        thermalStatus: 'NORMAL',
+        thermalProgress: 0,
+        isThermalFailed: false,
+        thermalFailureReason: '',
         score: initialScore,
         settings: {
           showGrid: true,

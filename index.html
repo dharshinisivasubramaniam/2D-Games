@@ -82,6 +82,18 @@
             <span class="hud-label">SCORE</span>
             <span id="hud-score" class="hud-value">0000</span>
           </div>
+          <div id="hud-thermal-status" class="hud-chip hud-thermal-chip is-normal" role="status" aria-live="polite">
+            <div class="hud-thermal-top">
+              <span class="hud-label">ANODE TEMPERATURE</span>
+              <span id="hud-thermal-state" class="hud-thermal-state">NORMAL</span>
+            </div>
+            <div class="hud-thermal-bottom">
+              <div class="hud-thermal-bar" aria-hidden="true">
+                <div id="hud-thermal-fill" class="hud-thermal-fill" style="width: 0%"></div>
+              </div>
+              <span id="hud-thermal-value" class="hud-thermal-value">22° / 100°C</span>
+            </div>
+          </div>
         </div>
 
         <div class="hud-center">
@@ -203,12 +215,15 @@
         </div>
       </section>
 
-      <!-- Game Over Overlay -->
-      <section id="game-over-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Chamber Containment Fault">
-        <div class="modal-card modal-card--compact">
-          <p class="modal-eyebrow">CONTAINMENT FAULT</p>
-          <h2 class="modal-title">CHAMBER RESET</h2>
-          <p id="game-over-desc" class="modal-desc">Vacuum optics alignment failed.</p>
+      <!-- Game Over / Thermal Failure Overlay -->
+      <section id="game-over-screen" class="screen-overlay screen-overlay--modal is-hidden" aria-hidden="true" aria-label="Thermal Overload Failure">
+        <div class="modal-card modal-card--compact modal-card--failure">
+          <p class="modal-eyebrow failure-eyebrow">THERMAL CONTAINMENT BREACH</p>
+          <h2 id="game-over-title" class="modal-title">ANODE OVERHEATED</h2>
+          <p id="game-over-desc" class="modal-desc">Glass anode exceeded thermal limits. Reroute the beam away from sensitive anodes.</p>
+          <div class="failure-temp-pill" role="status">
+            <span id="game-over-temp">PEAK: 100°C / 100°C // OVERHEATED</span>
+          </div>
           <div class="modal-actions">
             <button id="btn-retry-level" class="play-btn play-btn--compact" type="button">
               <span class="play-btn__text">RETRY</span>

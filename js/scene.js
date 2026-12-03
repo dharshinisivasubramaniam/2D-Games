@@ -45,6 +45,7 @@
       this.emitter = null;
       this.receiver = null;
       this.bumpers = [];
+      this.anodes = [];
       this.laser = null;
 
       this.selectedBumper = null;
@@ -77,9 +78,30 @@
       this.successParticles = [];
       this.screenGlowAlpha = 0;
       this.onCompletionSequenceFinished = null;
+      this.onThermalFailure = null;
 
       const compCfg = (config && config.COMPLETION) || {};
       const scoreCfg = (config && config.SCORING) || {};
+      const thermalCfg = (config && config.THERMAL) || {};
+      const ambientTemp =
+        typeof thermalCfg.AMBIENT_TEMPERATURE === 'number'
+          ? thermalCfg.AMBIENT_TEMPERATURE
+          : 22;
+      const maxTemp =
+        typeof thermalCfg.MAX_TEMPERATURE === 'number'
+          ? thermalCfg.MAX_TEMPERATURE
+          : 100;
+
+      this.thermalState = {
+        overheated: false,
+        failureTriggered: false,
+        failedAnode: null,
+        failureReason: '',
+        temperature: ambientTemp,
+        maxTemperature: maxTemp,
+        status: 'NORMAL',
+        progress: 0,
+      };
 
       this.completionState = {
         isConfirming: false,
@@ -168,6 +190,28 @@
         }
       }
 
+      if (ns.GlassAnode && Array.isArray(this.levelConfig.anodes)) {
+        const tCfg = (this.config && this.config.THERMAL) || {};
+        for (let i = 0; i < this.levelConfig.anodes.length; i++) {
+          const anodeOpts = {
+            ambientTemperature: tCfg.AMBIENT_TEMPERATURE,
+            maxTemperature: tCfg.MAX_TEMPERATURE,
+            heatingRate: tCfg.HEATING_RATE,
+            coolingRate: tCfg.COOLING_RATE,
+            temperatureDecayRate: tCfg.TEMPERATURE_DECAY_RATE,
+            warningThreshold: tCfg.WARNING_THRESHOLD,
+            criticalThreshold: tCfg.CRITICAL_THRESHOLD,
+            overheatThreshold: tCfg.OVERHEAT_THRESHOLD,
+            radiusRatio: tCfg.ANODE_RADIUS_RATIO,
+            ...this.levelConfig.anodes[i],
+          };
+          const anode = new ns.GlassAnode(anodeOpts);
+          anode.syncScreenPosition(this.board);
+          this.anodes.push(anode);
+          this.entities.push(anode);
+        }
+      }
+
       if (this.emitter) {
         this.entities.push(this.emitter);
       }
@@ -180,6 +224,7 @@
       this.hoveredCell.row = -1;
       this.hoveredCell.isChasm = false;
       this.resetLevelCompletion();
+      this.resetThermalState();
       this.isInitialized = true;
 
       this.initializeLaser();
@@ -204,6 +249,10 @@
       for (let i = 0; i < this.bumpers.length; i++) {
         const b = this.bumpers[i];
         sig += `|B${i}:${b.position.x.toFixed(2)},${b.position.y.toFixed(2)},${b.width.toFixed(2)},${b.height.toFixed(2)},${b.rotation.toFixed(3)}`;
+      }
+      for (let i = 0; i < this.anodes.length; i++) {
+        const a = this.anodes[i];
+        sig += `|A${i}:${a.position.x.toFixed(2)},${a.position.y.toFixed(2)},${a.radius.toFixed(2)}`;
       }
       return sig;
     }
@@ -248,6 +297,7 @@
       this.laser.trace(this.bumpers, this.boardBounds);
       this.lastGeometrySignature = this.computeGeometrySignature();
       this.updateReceiverState();
+      this.updateAnodeExposure();
     }
 
     /* =========================================================
@@ -326,10 +376,198 @@
         typeof callback === 'function' ? callback : null;
     }
 
+    setThermalFailureCallback(callback) {
+      this.onThermalFailure = typeof callback === 'function' ? callback : null;
+    }
+
     isInputLocked() {
       return Boolean(
-        this.completionState.levelCompleted || this.completionState.completionTriggered
+        this.completionState.levelCompleted ||
+        this.completionState.completionTriggered ||
+        this.thermalState.overheated ||
+        this.thermalState.failureTriggered
       );
+    }
+
+    /* =========================================================
+       Thermal Hazard & Exposure Detection (Phase 09)
+       ========================================================= */
+    updateAnodeExposure() {
+      const ns = global.LaserViaduct || {};
+      const checkHit = ns.ThermalSystem && ns.ThermalSystem.checkAnodeIntersection;
+      const disabled =
+        !this.laser ||
+        !this.laser.active ||
+        this.thermalState.overheated ||
+        this.completionState.levelCompleted;
+
+      for (let i = 0; i < this.anodes.length; i++) {
+        const anode = this.anodes[i];
+        if (!anode) continue;
+        if (disabled || typeof checkHit !== 'function') {
+          anode.setHeatExposure(0);
+          continue;
+        }
+        const hit = checkHit(this.laser.segments, anode);
+        anode.setHeatExposure(hit ? hit.exposure : 0);
+      }
+    }
+
+    updateThermalState(deltaTime) {
+      if (!this.isInitialized) return false;
+      const thermalCfg = (this.config && this.config.THERMAL) || {};
+      const ambientTemp =
+        typeof thermalCfg.AMBIENT_TEMPERATURE === 'number'
+          ? thermalCfg.AMBIENT_TEMPERATURE
+          : 22;
+      const maxTemp =
+        typeof thermalCfg.MAX_TEMPERATURE === 'number'
+          ? thermalCfg.MAX_TEMPERATURE
+          : 100;
+
+      if (this.anodes.length === 0) {
+        this.thermalState.temperature = ambientTemp;
+        this.thermalState.maxTemperature = maxTemp;
+        this.thermalState.status = 'NORMAL';
+        this.thermalState.progress = 0;
+        return false;
+      }
+
+      if (this.completionState.levelCompleted || this.completionState.completionTriggered) {
+        return false;
+      }
+
+      if (this.thermalState.failureTriggered) {
+        return true;
+      }
+
+      let peakTemp = ambientTemp;
+      let peakMax = maxTemp;
+      let peakProgress = 0;
+      let worstStatus = 'NORMAL';
+      let overheatedAnode = null;
+      const rank = { NORMAL: 0, WARNING: 1, CRITICAL: 2, OVERHEATED: 3 };
+
+      for (let i = 0; i < this.anodes.length; i++) {
+        const anode = this.anodes[i];
+        if (!anode) continue;
+        anode.updateTemperature(deltaTime);
+        if (anode.temperature >= peakTemp) {
+          peakTemp = anode.temperature;
+          peakMax = anode.maxTemperature;
+          peakProgress = anode.cooldownProgress;
+        }
+        if ((rank[anode.thermalState] || 0) > (rank[worstStatus] || 0)) {
+          worstStatus = anode.thermalState;
+        }
+        if (anode.isOverheated && !overheatedAnode) {
+          overheatedAnode = anode;
+        }
+      }
+
+      this.thermalState.temperature = peakTemp;
+      this.thermalState.maxTemperature = peakMax;
+      this.thermalState.progress = peakProgress;
+      this.thermalState.status = worstStatus;
+
+      if (overheatedAnode && !this.thermalState.failureTriggered) {
+        this.triggerThermalFailure(overheatedAnode);
+        return true;
+      }
+
+      return false;
+    }
+
+    triggerThermalFailure(anode) {
+      if (this.thermalState.failureTriggered || this.completionState.levelCompleted) {
+        return false;
+      }
+      const target = anode || this.anodes.find((a) => a && a.isOverheated) || this.anodes[0] || null;
+      this.thermalState.overheated = true;
+      this.thermalState.failureTriggered = true;
+      this.thermalState.failedAnode = target;
+      this.thermalState.status = 'OVERHEATED';
+      this.thermalState.progress = 1;
+
+      if (target && target.position) {
+        const colStr = String(target.position.col).padStart(2, '0');
+        const rowStr = String(target.position.row).padStart(2, '0');
+        const limit = Math.round(target.overheatThreshold || 100);
+        this.thermalState.temperature = target.temperature;
+        this.thermalState.maxTemperature = target.maxTemperature;
+        this.thermalState.failureReason =
+          `Glass Anode at [${colStr}, ${rowStr}] exceeded ${limit}°C thermal limit. Reroute the beam away from sensitive anodes.`;
+      } else {
+        this.thermalState.failureReason =
+          'Glass Anode exceeded thermal safety limit. Reroute the laser beam.';
+      }
+
+      // Stop laser operation safely and lock bumper manipulation
+      if (this.emitter) {
+        this.emitter.active = false;
+      }
+      if (this.laser) {
+        this.laser.active = false;
+        this.laser.reset();
+      }
+      this.deactivateReceiver();
+      this.cancelDrag();
+      this.clearSelection();
+      if (this.hoveredBumper) {
+        this.hoveredBumper.isHovered = false;
+        this.hoveredBumper = null;
+      }
+      this.hoveredCell.active = false;
+
+      if (typeof this.onThermalFailure === 'function') {
+        this.onThermalFailure(this.getThermalSummary());
+      }
+      return true;
+    }
+
+    resetThermalState() {
+      const thermalCfg = (this.config && this.config.THERMAL) || {};
+      const ambientTemp =
+        typeof thermalCfg.AMBIENT_TEMPERATURE === 'number'
+          ? thermalCfg.AMBIENT_TEMPERATURE
+          : 22;
+      const maxTemp =
+        typeof thermalCfg.MAX_TEMPERATURE === 'number'
+          ? thermalCfg.MAX_TEMPERATURE
+          : 100;
+
+      for (let i = 0; i < this.anodes.length; i++) {
+        if (this.anodes[i] && typeof this.anodes[i].resetTemperature === 'function') {
+          this.anodes[i].resetTemperature();
+        }
+      }
+      if (this.emitter) {
+        this.emitter.active = true;
+      }
+      if (this.laser) {
+        this.laser.active = true;
+      }
+
+      this.thermalState.overheated = false;
+      this.thermalState.failureTriggered = false;
+      this.thermalState.failedAnode = null;
+      this.thermalState.failureReason = '';
+      this.thermalState.temperature = ambientTemp;
+      this.thermalState.maxTemperature = maxTemp;
+      this.thermalState.status = 'NORMAL';
+      this.thermalState.progress = 0;
+    }
+
+    getThermalSummary() {
+      return {
+        overheated: this.thermalState.overheated,
+        failureTriggered: this.thermalState.failureTriggered,
+        failureReason: this.thermalState.failureReason,
+        temperature: this.thermalState.temperature,
+        maxTemperature: this.thermalState.maxTemperature,
+        status: this.thermalState.status,
+        progress: this.thermalState.progress,
+      };
     }
 
     calculateScore(includeBonus) {
@@ -640,7 +878,8 @@
           this.board,
           this.emitter,
           this.receiver,
-          this.bumpers
+          this.bumpers,
+          this.anodes
         );
         this.dragState.isValid = result.valid;
         this.dragState.reason = result.reason;
@@ -854,6 +1093,7 @@
       }
 
       this.updateLaser(deltaTime);
+      this.updateThermalState(deltaTime);
       this.updateCompletionState(deltaTime);
 
       for (let i = this.successParticles.length - 1; i >= 0; i--) {
@@ -1018,6 +1258,7 @@
 
     resetGameplay() {
       if (!this.isInitialized) return;
+      this.resetThermalState();
       this.resetLevelCompletion();
       this.resetReceiver();
       if (this.board) {
@@ -1038,11 +1279,13 @@
         this.laser.reset();
         this.laser = null;
       }
+      this.resetThermalState();
       this.resetLevelCompletion();
       this.resetReceiver();
       this.emitter = null;
       this.receiver = null;
       this.bumpers.length = 0;
+      this.anodes.length = 0;
       this.entities.length = 0;
       this.colliders.length = 0;
       this.effects.length = 0;

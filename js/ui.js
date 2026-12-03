@@ -48,6 +48,10 @@
         hudChamberTitle: document.getElementById('hud-chamber-title'),
         hudTargetStatus: document.getElementById('hud-target-status'),
         hudTargetText: document.getElementById('hud-target-text'),
+        hudThermalStatus: document.getElementById('hud-thermal-status'),
+        hudThermalState: document.getElementById('hud-thermal-state'),
+        hudThermalValue: document.getElementById('hud-thermal-value'),
+        hudThermalFill: document.getElementById('hud-thermal-fill'),
         hudProgressCompleted: document.getElementById('hud-progress-completed'),
         hudProgressChamber: document.getElementById('hud-progress-chamber'),
         completeEyebrow: document.getElementById('complete-eyebrow'),
@@ -60,6 +64,8 @@
         completeFinalScore: document.getElementById('complete-final-score'),
         completeMoves: document.getElementById('complete-moves'),
         completeRotations: document.getElementById('complete-rotations'),
+        gameOverDesc: document.getElementById('game-over-desc'),
+        gameOverTemp: document.getElementById('game-over-temp'),
         resetConfirmModal: document.getElementById('reset-confirm-modal'),
         btnResetProgress: document.getElementById('btn-reset-progress'),
         btnConfirmReset: document.getElementById('btn-confirm-reset'),
@@ -370,10 +376,48 @@
           : 'TARGET: DISCONNECTED';
       }
 
+      const thermalStatus = String(state.thermalStatus || 'NORMAL').toUpperCase();
+      const curTemp = Math.round(
+        typeof state.anodeTemperature === 'number' ? state.anodeTemperature : 22
+      );
+      const maxTemp = Math.round(
+        typeof state.maxAnodeTemperature === 'number' ? state.maxAnodeTemperature : 100
+      );
+      const fillPct = Math.max(
+        0,
+        Math.min(100, Math.round((state.thermalProgress || 0) * 100))
+      );
+
+      if (this.elements.hudThermalStatus) {
+        this.elements.hudThermalStatus.classList.toggle('is-normal', thermalStatus === 'NORMAL');
+        this.elements.hudThermalStatus.classList.toggle('is-warning', thermalStatus === 'WARNING');
+        this.elements.hudThermalStatus.classList.toggle('is-critical', thermalStatus === 'CRITICAL');
+        this.elements.hudThermalStatus.classList.toggle('is-overheated', thermalStatus === 'OVERHEATED');
+      }
+      if (this.elements.hudThermalState) {
+        this.elements.hudThermalState.textContent = thermalStatus;
+      }
+      if (this.elements.hudThermalValue) {
+        this.elements.hudThermalValue.textContent = `${curTemp}° / ${maxTemp}°C`;
+      }
+      if (this.elements.hudThermalFill) {
+        this.elements.hudThermalFill.style.width = `${fillPct}%`;
+      }
+
+      if (this.elements.gameOverDesc && state.thermalFailureReason) {
+        this.elements.gameOverDesc.textContent = state.thermalFailureReason;
+      }
+      if (this.elements.gameOverTemp) {
+        this.elements.gameOverTemp.textContent =
+          `PEAK: ${curTemp}°C / ${maxTemp}°C // ${thermalStatus}`;
+      }
+
       const isCompletedLock = Boolean(
         state.levelCompleted ||
         state.completionTriggered ||
-        screen === SCREENS.LEVEL_COMPLETE
+        state.isThermalFailed ||
+        screen === SCREENS.LEVEL_COMPLETE ||
+        screen === SCREENS.GAME_OVER
       );
 
       if (this.elements.btnPause) {

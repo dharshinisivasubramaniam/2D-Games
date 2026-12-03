@@ -48,6 +48,11 @@
           this.completeLevel();
         });
       }
+      if (this.scene && typeof this.scene.setThermalFailureCallback === 'function') {
+        this.scene.setThermalFailureCallback((summary) => {
+          this.triggerThermalFailure(summary);
+        });
+      }
     }
 
     init(onStateChange) {
@@ -144,6 +149,14 @@
             (this.config.SCORING && typeof this.config.SCORING.INITIAL_SCORE === 'number')
               ? this.config.SCORING.INITIAL_SCORE
               : 0;
+          const ambientTemp =
+            (this.config.THERMAL && typeof this.config.THERMAL.AMBIENT_TEMPERATURE === 'number')
+              ? this.config.THERMAL.AMBIENT_TEMPERATURE
+              : 22;
+          const maxTemp =
+            (this.config.THERMAL && typeof this.config.THERMAL.MAX_TEMPERATURE === 'number')
+              ? this.config.THERMAL.MAX_TEMPERATURE
+              : 100;
           this.state.gameStarted = false;
           this.state.isPaused = false;
           this.state.targetConnected = false;
@@ -155,6 +168,12 @@
           this.state.successfulRotations = 0;
           this.state.newlyUnlockedLevel = null;
           this.state.isNewBestScore = false;
+          this.state.anodeTemperature = ambientTemp;
+          this.state.maxAnodeTemperature = maxTemp;
+          this.state.thermalStatus = 'NORMAL';
+          this.state.thermalProgress = 0;
+          this.state.isThermalFailed = false;
+          this.state.thermalFailureReason = '';
           this.state.score = initialScore;
           if (this.scene) {
             this.scene.destroyGameplay();
@@ -186,8 +205,19 @@
           break;
 
         case SCREENS.PAUSED:
+          this.state.isPaused = true;
+          if (this.scene) {
+            this.scene.cancelDrag();
+          }
+          if (this.input) {
+            this.input.setCursor('default');
+          }
+          break;
+
         case SCREENS.GAME_OVER:
           this.state.isPaused = true;
+          this.state.isSettingsOpen = false;
+          this.syncGameplayTelemetry(true);
           if (this.scene) {
             this.scene.cancelDrag();
           }
@@ -298,6 +328,18 @@
               score: 0,
             };
 
+      const thermal =
+        this.scene && typeof this.scene.getThermalSummary === 'function'
+          ? this.scene.getThermalSummary()
+          : {
+              temperature: 22,
+              maxTemperature: 100,
+              status: 'NORMAL',
+              progress: 0,
+              overheated: false,
+              failureReason: '',
+            };
+
       const changed =
         this.state.targetConnected !== connected ||
         this.state.levelCompleted !== summary.levelCompleted ||
@@ -306,7 +348,12 @@
         this.state.finalScore !== summary.finalScore ||
         this.state.successfulMoves !== summary.successfulMoves ||
         this.state.successfulRotations !== summary.successfulRotations ||
-        this.state.score !== summary.score;
+        this.state.score !== summary.score ||
+        Math.abs(this.state.anodeTemperature - thermal.temperature) > 0.05 ||
+        this.state.maxAnodeTemperature !== thermal.maxTemperature ||
+        this.state.thermalStatus !== thermal.status ||
+        this.state.isThermalFailed !== thermal.overheated ||
+        this.state.thermalFailureReason !== thermal.failureReason;
 
       if (changed) {
         this.state.targetConnected = connected;
@@ -317,6 +364,12 @@
         this.state.successfulMoves = summary.successfulMoves;
         this.state.successfulRotations = summary.successfulRotations;
         this.state.score = summary.score;
+        this.state.anodeTemperature = thermal.temperature;
+        this.state.maxAnodeTemperature = thermal.maxTemperature;
+        this.state.thermalStatus = thermal.status;
+        this.state.thermalProgress = thermal.progress;
+        this.state.isThermalFailed = thermal.overheated;
+        this.state.thermalFailureReason = thermal.failureReason;
 
         if (!suppressNotify) {
           this.notifyStateChange();
@@ -334,7 +387,9 @@
       if (
         this.state.levelCompleted ||
         this.state.completionTriggered ||
-        this.state.currentScreen === SCREENS.LEVEL_COMPLETE
+        this.state.isThermalFailed ||
+        this.state.currentScreen === SCREENS.LEVEL_COMPLETE ||
+        this.state.currentScreen === SCREENS.GAME_OVER
       ) {
         return;
       }
@@ -399,6 +454,21 @@
       }
     }
 
+    triggerThermalFailure(summary) {
+      if (
+        this.state.currentScreen === this.config.SCREENS.GAMEPLAY &&
+        !this.state.levelCompleted
+      ) {
+        this.syncGameplayTelemetry(true);
+        this.state.isThermalFailed = true;
+        this.state.thermalStatus = 'OVERHEATED';
+        if (summary && summary.failureReason) {
+          this.state.thermalFailureReason = summary.failureReason;
+        }
+        this.triggerGameOver();
+      }
+    }
+
     triggerGameOver() {
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
         this.transitionTo(this.config.SCREENS.GAME_OVER);
@@ -411,7 +481,9 @@
         next &&
         (this.state.levelCompleted ||
           this.state.completionTriggered ||
-          this.state.currentScreen === this.config.SCREENS.LEVEL_COMPLETE)
+          this.state.isThermalFailed ||
+          this.state.currentScreen === this.config.SCREENS.LEVEL_COMPLETE ||
+          this.state.currentScreen === this.config.SCREENS.GAME_OVER)
       ) {
         return;
       }
