@@ -47,9 +47,16 @@
       this.bumpers = [];
       this.anodes = [];
       this.laser = null;
+      this.previewLaser = ns.LaserBeam ? new ns.LaserBeam(config) : null;
+      this.gameplayActive = true;
 
       this.selectedBumper = null;
       this.hoveredBumper = null;
+      this.bumperFeedback = {
+        reason: '',
+        message: '',
+        timer: 0,
+      };
       this.dragState = {
         active: false,
         bumper: null,
@@ -185,12 +192,17 @@
       }
 
       const animSpeed =
-        (this.config.INTERACTION && this.config.INTERACTION.ROTATION_ANIM_SPEED) || 540;
+        (this.config.INTERACTION &&
+          (this.config.INTERACTION.BUMPER_ROTATION_ANIM_SPEED ||
+            this.config.INTERACTION.ROTATION_ANIM_SPEED)) ||
+        540;
 
       if (ns.Bumper && Array.isArray(this.levelConfig.bumpers)) {
         for (let i = 0; i < this.levelConfig.bumpers.length; i++) {
+          const rawBumper = this.levelConfig.bumpers[i];
           const bumperOpts = {
-            ...this.levelConfig.bumpers[i],
+            ...rawBumper,
+            id: rawBumper.id || `BMP-${String(i + 1).padStart(2, '0')}`,
             rotationAnimSpeed: animSpeed,
           };
           const bumper = new ns.Bumper(bumperOpts);
@@ -233,6 +245,7 @@
       this.hoveredCell.col = -1;
       this.hoveredCell.row = -1;
       this.hoveredCell.isChasm = false;
+      this.clearBumperFeedback();
       this.resetLevelCompletion();
       this.resetThermalState();
       this.isInitialized = true;
@@ -491,6 +504,17 @@
 
     setThermalFailureCallback(callback) {
       this.onThermalFailure = typeof callback === 'function' ? callback : null;
+    }
+
+    setGameplayActive(active) {
+      this.gameplayActive = Boolean(active);
+      if (!this.gameplayActive) {
+        this.cancelDrag();
+      }
+    }
+
+    isGameplayActive() {
+      return Boolean(this.isInitialized && this.gameplayActive && !this.isInputLocked());
     }
 
     isInputLocked() {
@@ -911,7 +935,7 @@
     }
 
     /* =========================================================
-       Bumper Selection, Dragging & Rotation
+       Bumper Selection, Locking, Dragging, Rotation & Preview
        ========================================================= */
     findBumperAtPoint(x, y) {
       const pad =
@@ -925,16 +949,37 @@
       return null;
     }
 
+    setBumperFeedback(reason, message) {
+      const dur =
+        (this.config.INTERACTION && this.config.INTERACTION.BUMPER_FEEDBACK_DURATION) || 1.8;
+      this.bumperFeedback.reason = reason ? String(reason) : 'INVALID';
+      this.bumperFeedback.message = message ? String(message) : this.bumperFeedback.reason;
+      this.bumperFeedback.timer = dur;
+    }
+
+    clearBumperFeedback() {
+      this.bumperFeedback.reason = '';
+      this.bumperFeedback.message = '';
+      this.bumperFeedback.timer = 0;
+    }
+
     selectBumper(bumper) {
+      if (this.isInputLocked()) return false;
+      this.deselectEmitter();
       if (this.selectedBumper && this.selectedBumper !== bumper) {
         this.selectedBumper.isSelected = false;
       }
-      if (bumper && bumper.isMovable()) {
+      if (bumper) {
+        if (this.selectedBumper !== bumper) {
+          this.clearBumperFeedback();
+        }
         bumper.isSelected = true;
         this.selectedBumper = bumper;
-      } else {
-        this.selectedBumper = null;
+        return true;
       }
+      this.selectedBumper = null;
+      this.clearBumperFeedback();
+      return false;
     }
 
     clearSelection() {
@@ -942,12 +987,82 @@
         this.selectedBumper.isSelected = false;
         this.selectedBumper = null;
       }
+      this.clearBumperFeedback();
+    }
+
+    validateBumperMove(bumper, col, row) {
+      if (!bumper || !this.board) {
+        return { valid: false, reason: 'INVALID_BOARD' };
+      }
+      const ns = global.LaserViaduct || {};
+      const validate = ns.EntityHelpers && ns.EntityHelpers.validateBumperPlacement;
+      if (typeof validate !== 'function') {
+        return { valid: false, reason: 'MISSING_VALIDATOR' };
+      }
+      return validate(
+        col,
+        row,
+        bumper,
+        this.board,
+        this.emitter,
+        this.receiver,
+        this.bumpers,
+        this.anodes
+      );
+    }
+
+    moveBumperTo(bumper, targetCol, targetRow) {
+      if (this.isInputLocked() || !bumper || !this.board) {
+        return { valid: false, moved: false, reason: 'INPUT_LOCKED' };
+      }
+
+      const prevCol = bumper.position.col;
+      const prevRow = bumper.position.row;
+      const result = this.validateBumperMove(bumper, targetCol, targetRow);
+
+      if (!result.valid) {
+        bumper.position.col = prevCol;
+        bumper.position.row = prevRow;
+        bumper.syncScreenPosition(this.board);
+        if (typeof bumper.triggerInvalidFeedback === 'function') {
+          bumper.triggerInvalidFeedback(result.reason);
+        }
+        const label = bumper.id || 'BUMPER';
+        this.setBumperFeedback(
+          result.reason,
+          `${label} ${result.reason.replace(/_/g, ' ')} // RESTORED`
+        );
+        return { valid: false, moved: false, reason: result.reason };
+      }
+
+      if (targetCol === prevCol && targetRow === prevRow) {
+        this.clearBumperFeedback();
+        return { valid: true, moved: false, reason: 'UNCHANGED' };
+      }
+
+      bumper.position.col = targetCol;
+      bumper.position.row = targetRow;
+      bumper.syncScreenPosition(this.board);
+      this.scoreState.successfulMoves += 1;
+      this.scoreState.currentScore = this.calculateScore(false);
+      this.clearBumperFeedback();
+      this.spawnPlacementEffect(bumper.position.x, bumper.position.y);
+      this.retraceLaser();
+      return { valid: true, moved: true, reason: 'VALID' };
     }
 
     beginDrag(bumper, pointerX, pointerY) {
-      if (this.isInputLocked() || !bumper || !bumper.isMovable()) return false;
+      if (this.isInputLocked() || !bumper) return false;
 
       this.selectBumper(bumper);
+      if (!bumper.isMovable() || (typeof bumper.isLocked === 'function' && bumper.isLocked())) {
+        if (typeof bumper.triggerInvalidFeedback === 'function') {
+          bumper.triggerInvalidFeedback('LOCKED');
+        }
+        this.setBumperFeedback('LOCKED', `${bumper.id || 'BUMPER'} LOCKED // FIXED MOUNT`);
+        return false;
+      }
+
       bumper.isDragSource = true;
 
       this.dragState.active = true;
@@ -964,13 +1079,11 @@
       this.dragState.snapY = bumper.position.y;
       this.dragState.isValid = true;
       this.dragState.reason = 'VALID';
+      return true;
     }
 
     updateDrag(pointerX, pointerY) {
       if (!this.dragState.active || !this.dragState.bumper || !this.board) return;
-
-      const ns = global.LaserViaduct || {};
-      const validate = ns.EntityHelpers && ns.EntityHelpers.validateBumperPlacement;
 
       const previewX = pointerX - this.dragState.offsetX;
       const previewY = pointerY - this.dragState.offsetY;
@@ -991,66 +1104,84 @@
       this.dragState.snapX = snapCoords.centerX;
       this.dragState.snapY = snapCoords.centerY;
 
-      if (typeof validate === 'function') {
-        const result = validate(
-          hit.col,
-          hit.row,
-          this.dragState.bumper,
-          this.board,
-          this.emitter,
-          this.receiver,
-          this.bumpers,
-          this.anodes
-        );
-        this.dragState.isValid = result.valid;
-        this.dragState.reason = result.reason;
-      }
+      const result = this.validateBumperMove(this.dragState.bumper, hit.col, hit.row);
+      this.dragState.isValid = result.valid;
+      this.dragState.reason = result.reason;
     }
 
     commitDrag() {
-      if (!this.dragState.active || !this.dragState.bumper) return;
+      if (!this.dragState.active || !this.dragState.bumper) return false;
 
       const bumper = this.dragState.bumper;
       const moved =
         this.dragState.targetCol !== this.dragState.originCol ||
         this.dragState.targetRow !== this.dragState.originRow;
+      let committed = false;
 
       if (this.dragState.isValid && moved) {
-        bumper.position.col = this.dragState.targetCol;
-        bumper.position.row = this.dragState.targetRow;
+        const res = this.moveBumperTo(
+          bumper,
+          this.dragState.targetCol,
+          this.dragState.targetRow
+        );
+        committed = Boolean(res.moved);
+      } else if (!this.dragState.isValid) {
+        // Restore previous valid cell on invalid drop and surface clear feedback
+        bumper.position.col = this.dragState.originCol;
+        bumper.position.row = this.dragState.originRow;
         bumper.syncScreenPosition(this.board);
-        this.scoreState.successfulMoves += 1;
-        this.scoreState.currentScore = this.calculateScore(false);
-        this.spawnPlacementEffect(bumper.position.x, bumper.position.y);
-        this.retraceLaser();
+        const reason = this.dragState.reason || 'INVALID';
+        if (typeof bumper.triggerInvalidFeedback === 'function') {
+          bumper.triggerInvalidFeedback(reason);
+        }
+        this.setBumperFeedback(
+          reason,
+          `${bumper.id || 'BUMPER'} ${reason.replace(/_/g, ' ')} // RESTORED`
+        );
       }
 
       bumper.isDragSource = false;
       this.dragState.active = false;
       this.dragState.bumper = null;
+      return committed;
     }
 
     cancelDrag() {
       if (!this.dragState.active) return;
       if (this.dragState.bumper) {
+        this.dragState.bumper.position.col = this.dragState.originCol;
+        this.dragState.bumper.position.row = this.dragState.originRow;
+        if (this.board) {
+          this.dragState.bumper.syncScreenPosition(this.board);
+        }
         this.dragState.bumper.isDragSource = false;
       }
       this.dragState.active = false;
       this.dragState.bumper = null;
     }
 
-    rotateSelectedBumper(deltaDeg) {
-      if (
-        this.isInputLocked() ||
-        !this.selectedBumper ||
-        !this.selectedBumper.isMovable() ||
-        this.dragState.active
-      ) {
+    rotateSelectedBumper(deltaDeg, immediate) {
+      if (this.isInputLocked() || !this.selectedBumper || this.dragState.active) {
         return false;
       }
-      if (this.selectedBumper.rotateBy(deltaDeg)) {
+      const locked =
+        typeof this.selectedBumper.isLocked === 'function'
+          ? this.selectedBumper.isLocked()
+          : !this.selectedBumper.isMovable();
+      if (locked || !this.selectedBumper.isMovable()) {
+        if (typeof this.selectedBumper.triggerInvalidFeedback === 'function') {
+          this.selectedBumper.triggerInvalidFeedback('LOCKED');
+        }
+        this.setBumperFeedback(
+          'LOCKED',
+          `${this.selectedBumper.id || 'BUMPER'} LOCKED // ROTATION DISABLED`
+        );
+        return false;
+      }
+      if (this.selectedBumper.rotateBy(deltaDeg, immediate)) {
         this.scoreState.successfulRotations += 1;
         this.scoreState.currentScore = this.calculateScore(false);
+        this.clearBumperFeedback();
         this.spawnPlacementEffect(
           this.selectedBumper.position.x,
           this.selectedBumper.position.y
@@ -1059,6 +1190,186 @@
         return true;
       }
       return false;
+    }
+
+    getBumperReflectionPreview(bumperOverride, candidateCoords) {
+      const target =
+        bumperOverride ||
+        (this.dragState.active && this.dragState.bumper
+          ? this.dragState.bumper
+          : this.selectedBumper);
+      if (!target || !this.isInitialized || this.isInputLocked()) {
+        return null;
+      }
+
+      const cs = (this.board && this.board.cellSize) || target.cellSize || 64;
+      const maxLenCells =
+        (this.config.INTERACTION && this.config.INTERACTION.REFLECTION_PREVIEW_LENGTH_CELLS) ||
+        3.0;
+      const defaultLen = cs * maxLenCells;
+      const rad = ((target.rotation || 0) * Math.PI) / 180;
+      const mirrorAxisDir = { x: Math.cos(rad), y: Math.sin(rad) };
+      const normalDir = { x: -Math.sin(rad), y: Math.cos(rad) };
+      const isLocked =
+        typeof target.isLocked === 'function' ? target.isLocked() : !target.isMovable();
+
+      const useCandidate =
+        Boolean(candidateCoords) ||
+        (this.dragState.active && this.dragState.bumper === target);
+      const candValid = candidateCoords
+        ? candidateCoords.isValid !== false
+        : (!this.dragState.active || this.dragState.isValid);
+      const originX = candidateCoords
+        ? candidateCoords.x
+        : (this.dragState.active && this.dragState.bumper === target
+            ? (this.dragState.isValid ? this.dragState.snapX : this.dragState.previewX)
+            : target.position.x);
+      const originY = candidateCoords
+        ? candidateCoords.y
+        : (this.dragState.active && this.dragState.bumper === target
+            ? (this.dragState.isValid ? this.dragState.snapY : this.dragState.previewY)
+            : target.position.y);
+
+      const basePreview = {
+        active: true,
+        bumper: target,
+        id: target.id || 'BUMPER',
+        angleDeg: Math.round(target.rotation || 0),
+        isLocked,
+        isDragging: Boolean(useCandidate),
+        isValidPlacement: Boolean(candValid),
+        origin: { x: originX, y: originY },
+        mirrorAxisDir,
+        normalDir,
+        hasBeamHit: false,
+        hitPoint: null,
+        incomingDir: null,
+        hitNormal: null,
+        outgoingDir: null,
+        outgoingAngleDeg: null,
+        previewLength: defaultLen,
+      };
+
+      if (!this.laser || !this.laser.active || (useCandidate && !candValid)) {
+        return basePreview;
+      }
+
+      const ns = global.LaserViaduct || {};
+      const laserMath = ns.LaserMath;
+      let segments = this.laser.segments;
+      let matchTarget = target;
+
+      if (useCandidate && this.previewLaser && this.emitter) {
+        const shadowBumper = {
+          position: { x: originX, y: originY },
+          width: target.width,
+          height: target.height,
+          rotation: target.rotation,
+        };
+        const shadowList = [];
+        for (let i = 0; i < this.bumpers.length; i++) {
+          shadowList.push(this.bumpers[i] === target ? shadowBumper : this.bumpers[i]);
+        }
+        this.previewLaser.initialize({
+          origin: this.emitter.getNozzlePosition(),
+          direction: this.emitter.getDirectionVector(),
+          active: true,
+        });
+        segments = this.previewLaser.trace(shadowList, this.boardBounds);
+        matchTarget = shadowBumper;
+      }
+
+      if (Array.isArray(segments)) {
+        for (let i = 0; i < segments.length; i++) {
+          const seg = segments[i];
+          if (seg && seg.reflected && seg.hitBumper === matchTarget && seg.hitNormal && seg.hitPoint) {
+            const dx = seg.endX - seg.startX;
+            const dy = seg.endY - seg.startY;
+            const dLen = Math.hypot(dx, dy) || 1;
+            const incomingDir = { x: dx / dLen, y: dy / dLen };
+            const hitNormal = { x: seg.hitNormal.x, y: seg.hitNormal.y };
+            const outgoingDir =
+              laserMath && typeof laserMath.reflectVector === 'function'
+                ? laserMath.reflectVector(incomingDir.x, incomingDir.y, hitNormal.x, hitNormal.y)
+                : this.computeReflectedVector(incomingDir, hitNormal);
+            const nextSeg = segments[i + 1];
+            const previewLen =
+              nextSeg && typeof nextSeg.length === 'number'
+                ? Math.min(nextSeg.length, defaultLen)
+                : defaultLen;
+            const outRawDeg = (Math.atan2(outgoingDir.y, outgoingDir.x) * 180) / Math.PI;
+            const outNormDeg = Math.round(((outRawDeg % 360) + 360) % 360) % 360;
+
+            basePreview.hasBeamHit = true;
+            basePreview.hitPoint = { x: seg.hitPoint.x, y: seg.hitPoint.y };
+            basePreview.incomingDir = incomingDir;
+            basePreview.hitNormal = hitNormal;
+            basePreview.outgoingDir = outgoingDir;
+            basePreview.outgoingAngleDeg = outNormDeg;
+            basePreview.previewLength = Math.max(cs * 0.65, previewLen);
+            break;
+          }
+        }
+      }
+
+      return basePreview;
+    }
+
+    computeReflectedVector(dir, normal) {
+      const dot = dir.x * normal.x + dir.y * normal.y;
+      const rx = dir.x - 2 * dot * normal.x;
+      const ry = dir.y - 2 * dot * normal.y;
+      const len = Math.hypot(rx, ry) || 1;
+      return { x: rx / len, y: ry / len };
+    }
+
+    getBumperSummary() {
+      const target =
+        this.dragState.active && this.dragState.bumper
+          ? this.dragState.bumper
+          : this.selectedBumper;
+      if (!target) {
+        return {
+          selected: false,
+          id: '',
+          angleDeg: 0,
+          locked: false,
+          placementStatus: 'READY',
+          feedbackMessage: '',
+          hasReflection: false,
+          reflectionAngleDeg: null,
+        };
+      }
+
+      const locked =
+        typeof target.isLocked === 'function' ? target.isLocked() : !target.isMovable();
+      let placementStatus = locked ? 'LOCKED' : 'READY';
+      let feedbackMessage = '';
+
+      if (this.dragState.active && this.dragState.bumper === target) {
+        if (this.dragState.isValid && this.dragState.targetCol >= 0) {
+          const cStr = String(this.dragState.targetCol).padStart(2, '0');
+          const rStr = String(this.dragState.targetRow).padStart(2, '0');
+          placementStatus = `VALID [${cStr},${rStr}]`;
+        } else {
+          placementStatus = String(this.dragState.reason || 'INVALID').replace(/_/g, ' ');
+        }
+      } else if (this.bumperFeedback.timer > 0 && this.bumperFeedback.reason) {
+        placementStatus = this.bumperFeedback.reason.replace(/_/g, ' ');
+        feedbackMessage = this.bumperFeedback.message;
+      }
+
+      const preview = this.getBumperReflectionPreview(target);
+      return {
+        selected: true,
+        id: target.id || 'BMP-01',
+        angleDeg: Math.round(target.rotation || 0) % 360,
+        locked,
+        placementStatus,
+        feedbackMessage,
+        hasReflection: Boolean(preview && preview.hasBeamHit),
+        reflectionAngleDeg: preview ? preview.outgoingAngleDeg : null,
+      };
     }
 
     spawnPlacementEffect(x, y) {
@@ -1174,9 +1485,21 @@
         } else {
           this.deselectEmitter();
           const hitBumper = this.findBumperAtPoint(pointer.pressX, pointer.pressY);
-          if (hitBumper && hitBumper.isMovable()) {
-            this.beginDrag(hitBumper, pointer.pressX, pointer.pressY);
-            inputManager.setCursor('grabbing');
+          if (hitBumper) {
+            if (hitBumper.isMovable() && !hitBumper.isLocked()) {
+              this.beginDrag(hitBumper, pointer.pressX, pointer.pressY);
+              inputManager.setCursor('grabbing');
+            } else {
+              this.selectBumper(hitBumper);
+              if (typeof hitBumper.triggerInvalidFeedback === 'function') {
+                hitBumper.triggerInvalidFeedback('LOCKED');
+              }
+              this.setBumperFeedback(
+                'LOCKED',
+                `${hitBumper.id || 'BUMPER'} LOCKED // FIXED MOUNT`
+              );
+              inputManager.setCursor('not-allowed');
+            }
           } else {
             this.clearSelection();
           }
@@ -1245,7 +1568,10 @@
 
       if (this.selectedBumper && inputManager.wasKeyJustPressed('KeyR')) {
         const step =
-          (this.config.INTERACTION && this.config.INTERACTION.ROTATION_STEP_DEG) || 45;
+          (this.config.INTERACTION &&
+            (this.config.INTERACTION.BUMPER_ROTATION_STEP_DEG ||
+              this.config.INTERACTION.ROTATION_STEP_DEG)) ||
+          45;
         const delta = inputManager.isShiftDown() ? -step : step;
         this.rotateSelectedBumper(delta);
       }
@@ -1267,6 +1593,13 @@
       if (!this.isInitialized) return;
 
       this.sceneTime += deltaTime;
+      if (this.bumperFeedback.timer > 0) {
+        this.bumperFeedback.timer = Math.max(0, this.bumperFeedback.timer - deltaTime);
+        if (this.bumperFeedback.timer === 0) {
+          this.bumperFeedback.reason = '';
+          this.bumperFeedback.message = '';
+        }
+      }
 
       this.handlePointerInteraction(inputManager);
       this.handleKeyboardInteraction(inputManager);
@@ -1329,6 +1662,101 @@
       this.renderLaser(ctx);
     }
 
+    renderBumperReflectionPreview(ctx) {
+      if (!ctx || !this.isGameplayActive()) return;
+      if (this.dragState.active && !this.dragState.isValid) return;
+
+      const preview = this.getBumperReflectionPreview();
+      if (!preview || !preview.active) return;
+
+      const cs = (this.board && this.board.cellSize) || 64;
+
+      if (preview.hasBeamHit && preview.hitPoint && preview.outgoingDir) {
+        const hx = preview.hitPoint.x;
+        const hy = preview.hitPoint.y;
+        const ox = preview.outgoingDir.x;
+        const oy = preview.outgoingDir.y;
+        const len = preview.previewLength || cs * 2.5;
+        const ex = hx + ox * len;
+        const ey = hy + oy * len;
+
+        ctx.save();
+
+        // Dashed predicted outgoing trajectory ray (violet-cyan tinted, clearly distinct from solid beam)
+        const grad = ctx.createLinearGradient(hx, hy, ex, ey);
+        grad.addColorStop(0, 'rgba(167, 139, 250, 0.78)');
+        grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.45)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0.04)');
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.75;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Predicted bounce reticle at reflection point
+        ctx.strokeStyle = 'rgba(167, 139, 250, 0.72)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Directional chevron along predicted outgoing direction
+        const arrowDist = Math.min(len * 0.55, cs * 1.15);
+        const ax = hx + ox * arrowDist;
+        const ay = hy + oy * arrowDist;
+        const angle = Math.atan2(oy, ox);
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(angle);
+        ctx.strokeStyle = 'rgba(196, 181, 253, 0.9)';
+        ctx.lineWidth = 1.75;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-5, -4);
+        ctx.lineTo(2, 0);
+        ctx.lineTo(-5, 4);
+        ctx.stroke();
+        ctx.restore();
+
+        // Subtle predicted outgoing angle tag when dragging to a new valid cell
+        if (preview.isDragging && preview.outgoingAngleDeg !== null) {
+          ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillStyle = 'rgba(196, 181, 253, 0.9)';
+          ctx.fillText(`OUT ${preview.outgoingAngleDeg}°`, ax, ay - 7);
+        }
+
+        ctx.restore();
+        return;
+      }
+
+      // Subtle mirror normal-axis alignment guide when bumper is selected off-beam
+      if (!preview.isDragging && preview.origin && preview.normalDir) {
+        const { x, y } = preview.origin;
+        const nx = preview.normalDir.x;
+        const ny = preview.normalDir.y;
+        const span = cs * 0.52;
+
+        ctx.save();
+        ctx.strokeStyle = preview.isLocked
+          ? 'rgba(245, 158, 11, 0.32)'
+          : 'rgba(167, 139, 250, 0.38)';
+        ctx.lineWidth = 1.15;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x - nx * span, y - ny * span);
+        ctx.lineTo(x + nx * span, y + ny * span);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     renderEffects(ctx) {
       if (!this.isInitialized) return;
 
@@ -1365,6 +1793,7 @@
 
       // Subtle emitter directional alignment preview when selected
       if (
+        this.gameplayActive &&
         this.emitter &&
         this.emitter.isSelected &&
         !this.isInputLocked() &&
@@ -1373,6 +1802,9 @@
         const previewLen = this.board ? this.board.cellSize * 2.1 : 130;
         this.emitter.renderDirectionPreview(ctx, previewLen);
       }
+
+      // Subtle predicted outgoing reflection preview when a bumper is selected or dragged
+      this.renderBumperReflectionPreview(ctx);
 
       for (let i = 0; i < this.effects.length; i++) {
         const effect = this.effects[i];
@@ -1503,6 +1935,7 @@
       this.effects.length = 0;
       this.successParticles.length = 0;
       this.lastGeometrySignature = '';
+      this.clearBumperFeedback();
       this.hoveredCell.active = false;
       this.hoveredCell.col = -1;
       this.hoveredCell.row = -1;

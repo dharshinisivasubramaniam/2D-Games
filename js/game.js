@@ -177,8 +177,19 @@
           this.state.emitterSelected = false;
           this.state.emitterDirection = 'RIGHT';
           this.state.emitterAngleDeg = 0;
+          this.state.bumperSelected = false;
+          this.state.bumperId = '';
+          this.state.bumperAngleDeg = 0;
+          this.state.bumperLocked = false;
+          this.state.bumperPlacementStatus = 'READY';
+          this.state.bumperFeedbackMessage = '';
+          this.state.bumperHasReflection = false;
+          this.state.bumperReflectionAngleDeg = null;
           this.state.score = initialScore;
           if (this.scene) {
+            if (typeof this.scene.setGameplayActive === 'function') {
+              this.scene.setGameplayActive(false);
+            }
             this.scene.destroyGameplay();
           }
           break;
@@ -191,6 +202,9 @@
           if (this.scene && (!this.scene.isInitialized || previousScreen !== SCREENS.PAUSED)) {
             this.scene.initializeLevel(levelConfig);
           }
+          if (this.scene && typeof this.scene.setGameplayActive === 'function') {
+            this.scene.setGameplayActive(!this.state.isSettingsOpen);
+          }
           this.syncGameplayTelemetry(true);
           break;
         }
@@ -198,6 +212,9 @@
         case SCREENS.LEVEL_COMPLETE:
           this.state.isPaused = true;
           this.state.isSettingsOpen = false;
+          if (this.scene && typeof this.scene.setGameplayActive === 'function') {
+            this.scene.setGameplayActive(false);
+          }
           this.syncGameplayTelemetry(true);
           if (this.scene) {
             this.scene.cancelDrag();
@@ -210,6 +227,9 @@
         case SCREENS.PAUSED:
           this.state.isPaused = true;
           if (this.scene) {
+            if (typeof this.scene.setGameplayActive === 'function') {
+              this.scene.setGameplayActive(false);
+            }
             this.scene.cancelDrag();
           }
           if (this.input) {
@@ -220,6 +240,9 @@
         case SCREENS.GAME_OVER:
           this.state.isPaused = true;
           this.state.isSettingsOpen = false;
+          if (this.scene && typeof this.scene.setGameplayActive === 'function') {
+            this.scene.setGameplayActive(false);
+          }
           this.syncGameplayTelemetry(true);
           if (this.scene) {
             this.scene.cancelDrag();
@@ -353,6 +376,20 @@
               active: false,
             };
 
+      const bumperSummary =
+        this.scene && typeof this.scene.getBumperSummary === 'function'
+          ? this.scene.getBumperSummary()
+          : {
+              selected: false,
+              id: '',
+              angleDeg: 0,
+              locked: false,
+              placementStatus: 'READY',
+              feedbackMessage: '',
+              hasReflection: false,
+              reflectionAngleDeg: null,
+            };
+
       const changed =
         this.state.targetConnected !== connected ||
         this.state.levelCompleted !== summary.levelCompleted ||
@@ -369,7 +406,15 @@
         this.state.thermalFailureReason !== thermal.failureReason ||
         this.state.emitterSelected !== emitterSummary.selected ||
         this.state.emitterDirection !== emitterSummary.direction ||
-        this.state.emitterAngleDeg !== emitterSummary.angleDeg;
+        this.state.emitterAngleDeg !== emitterSummary.angleDeg ||
+        this.state.bumperSelected !== bumperSummary.selected ||
+        this.state.bumperId !== bumperSummary.id ||
+        this.state.bumperAngleDeg !== bumperSummary.angleDeg ||
+        this.state.bumperLocked !== bumperSummary.locked ||
+        this.state.bumperPlacementStatus !== bumperSummary.placementStatus ||
+        this.state.bumperFeedbackMessage !== bumperSummary.feedbackMessage ||
+        this.state.bumperHasReflection !== bumperSummary.hasReflection ||
+        this.state.bumperReflectionAngleDeg !== bumperSummary.reflectionAngleDeg;
 
       if (changed) {
         this.state.targetConnected = connected;
@@ -389,6 +434,14 @@
         this.state.emitterSelected = emitterSummary.selected;
         this.state.emitterDirection = emitterSummary.direction;
         this.state.emitterAngleDeg = emitterSummary.angleDeg;
+        this.state.bumperSelected = bumperSummary.selected;
+        this.state.bumperId = bumperSummary.id;
+        this.state.bumperAngleDeg = bumperSummary.angleDeg;
+        this.state.bumperLocked = bumperSummary.locked;
+        this.state.bumperPlacementStatus = bumperSummary.placementStatus;
+        this.state.bumperFeedbackMessage = bumperSummary.feedbackMessage;
+        this.state.bumperHasReflection = bumperSummary.hasReflection;
+        this.state.bumperReflectionAngleDeg = bumperSummary.reflectionAngleDeg;
 
         if (!suppressNotify) {
           this.notifyStateChange();
@@ -513,6 +566,13 @@
         this.state.isResetConfirmOpen = false;
       }
       this.state.isSettingsOpen = next;
+      if (this.scene && typeof this.scene.setGameplayActive === 'function') {
+        this.scene.setGameplayActive(
+          this.state.currentScreen === this.config.SCREENS.GAMEPLAY &&
+            !this.state.isPaused &&
+            !next
+        );
+      }
       if (next && this.scene) {
         this.scene.cancelDrag();
       }

@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 10: Advanced emitter control, laser routing, thermal hazards, and progression.
+ * Phase 11: Advanced bumper mechanics, reflection preview, locking, and precision placement.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.10.0',
-    PHASE_LABEL: 'PHASE 10 — ADVANCED EMITTER CONTROL & LASER ROUTING',
+    VERSION: '0.11.0',
+    PHASE_LABEL: 'PHASE 11 — ADVANCED BUMPER MECHANICS & REFLECTION CONTROL',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -76,7 +76,11 @@
     INTERACTION: Object.freeze({
       ROTATION_STEP_DEG: 45,
       ROTATION_ANIM_SPEED: 540,
+      BUMPER_ROTATION_STEP_DEG: 45,
+      BUMPER_ROTATION_ANIM_SPEED: 540,
       BUMPER_HIT_PADDING: 8,
+      BUMPER_FEEDBACK_DURATION: 1.8,
+      REFLECTION_PREVIEW_LENGTH_CELLS: 3.0,
       EMITTER_ROTATION_STEP_DEG: 45,
       EMITTER_ROTATION_ANIM_SPEED: 540,
       EMITTER_HIT_PADDING: 8,
@@ -313,6 +317,14 @@
         emitterSelected: false,
         emitterDirection: 'RIGHT',
         emitterAngleDeg: 0,
+        bumperSelected: false,
+        bumperId: '',
+        bumperAngleDeg: 0,
+        bumperLocked: false,
+        bumperPlacementStatus: 'READY',
+        bumperFeedbackMessage: '',
+        bumperHasReflection: false,
+        bumperReflectionAngleDeg: null,
         score: initialScore,
         settings: {
           showGrid: true,

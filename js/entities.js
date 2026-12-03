@@ -1080,6 +1080,14 @@
   }
 
   function validateBumperPlacement(col, row, movingBumper, board, emitter, receiver, bumpers) {
+    if (
+      movingBumper &&
+      ((typeof movingBumper.isLocked === 'function' && movingBumper.isLocked()) ||
+        (typeof movingBumper.isMovable === 'function' && !movingBumper.isMovable()))
+    ) {
+      return { valid: false, reason: 'LOCKED' };
+    }
+
     if (!board || col < 0 || col >= board.cols || row < 0 || row >= board.rows) {
       return { valid: false, reason: 'OUT_OF_BOUNDS' };
     }
@@ -1121,6 +1129,7 @@
   class Bumper {
     constructor(options) {
       const opts = options || {};
+      this.id = opts.id || '';
       this.position = createPosition(opts.col, opts.row);
       this.cellSize = opts.cellSize || 64;
       this.width = typeof opts.width === 'number' ? opts.width : this.cellSize * 0.76;
@@ -1129,24 +1138,56 @@
       this.visualRotation = this.rotation;
       this.rotationAnimSpeed = opts.rotationAnimSpeed || 540;
       this.type = opts.type || 'fixed';
+      this.locked = Boolean(opts.locked);
 
       this.isSelected = false;
       this.isHovered = false;
       this.isDragSource = false;
       this.selectionPulse = 0;
+      this.alignmentPulse = 0;
+      this.invalidPulse = 0;
+      this.invalidReason = '';
+    }
+
+    isLocked() {
+      return Boolean(this.locked || this.type !== 'movable');
+    }
+
+    setLocked(locked) {
+      this.locked = Boolean(locked);
+      return this.isLocked();
     }
 
     isMovable() {
-      return this.type === 'movable';
+      return this.type === 'movable' && !this.locked;
     }
 
     containsPoint(x, y, padding) {
       return isPointInRotatedBumper(x, y, this, padding);
     }
 
-    rotateBy(deltaDeg) {
-      if (!this.isMovable()) return false;
+    triggerInvalidFeedback(reason) {
+      this.invalidPulse = 1;
+      this.invalidReason = reason ? String(reason) : 'INVALID';
+    }
+
+    triggerAlignmentPulse() {
+      this.alignmentPulse = 1;
+    }
+
+    rotateBy(deltaDeg, immediate) {
+      if (this.isLocked()) {
+        this.triggerInvalidFeedback('LOCKED');
+        return false;
+      }
+      if (typeof deltaDeg !== 'number' || !Number.isFinite(deltaDeg) || deltaDeg === 0) {
+        return false;
+      }
       this.rotation = normalizeAngleDeg(this.rotation + deltaDeg);
+      if (immediate) {
+        this.visualRotation = this.rotation;
+      }
+      this.triggerAlignmentPulse();
       return true;
     }
 
@@ -1161,8 +1202,20 @@
     }
 
     update(deltaTime) {
+      if (!(typeof deltaTime === 'number' && Number.isFinite(deltaTime) && deltaTime > 0)) {
+        return;
+      }
       if (this.isSelected) {
         this.selectionPulse += deltaTime * 3.5;
+      }
+      if (this.alignmentPulse > 0) {
+        this.alignmentPulse = Math.max(0, this.alignmentPulse - deltaTime * 3.4);
+      }
+      if (this.invalidPulse > 0) {
+        this.invalidPulse = Math.max(0, this.invalidPulse - deltaTime * 2.4);
+        if (this.invalidPulse === 0) {
+          this.invalidReason = '';
+        }
       }
 
       const delta = shortestAngleDelta(this.visualRotation, this.rotation);
@@ -1186,7 +1239,9 @@
       const rad = (this.visualRotation * Math.PI) / 180;
       const halfW = this.width * 0.5;
       const halfH = this.height * 0.5;
-      const isMovable = this.isMovable();
+      const locked = this.isLocked();
+      const movable = !locked;
+      const hasInvalid = this.invalidPulse > 0;
 
       ctx.save();
       ctx.translate(x, y);
@@ -1195,22 +1250,53 @@
         ctx.globalAlpha = 0.28;
       }
 
-      // Hover / Selection turntable ring
-      if (isMovable && (this.isSelected || this.isHovered)) {
-        const ringAlpha = this.isSelected
-          ? 0.55 + 0.2 * Math.sin(this.selectionPulse)
-          : 0.32;
-        ctx.strokeStyle = `rgba(34, 211, 238, ${ringAlpha})`;
-        ctx.lineWidth = this.isSelected ? 1.75 : 1.25;
+      // Hover / Selection turntable ring (distinct cyan vs tungsten-amber for locked/invalid)
+      if (this.isSelected || this.isHovered || hasInvalid) {
+        const ringAlpha = hasInvalid
+          ? Math.max(0.35, this.invalidPulse * 0.85)
+          : (this.isSelected
+              ? 0.55 + 0.22 * Math.sin(this.selectionPulse)
+              : 0.34);
+        if (hasInvalid) {
+          ctx.strokeStyle = `rgba(239, 68, 68, ${ringAlpha.toFixed(3)})`;
+        } else if (locked) {
+          ctx.strokeStyle = `rgba(245, 158, 11, ${ringAlpha.toFixed(3)})`;
+        } else {
+          ctx.strokeStyle = `rgba(34, 211, 238, ${ringAlpha.toFixed(3)})`;
+        }
+        ctx.lineWidth = this.isSelected || hasInvalid ? 1.85 : 1.25;
         ctx.beginPath();
-        ctx.arc(0, 0, this.cellSize * 0.36, 0, Math.PI * 2);
+        ctx.arc(0, 0, this.cellSize * 0.37, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (this.isSelected) {
+          ctx.strokeStyle = locked
+            ? 'rgba(245, 158, 11, 0.34)'
+            : 'rgba(56, 189, 248, 0.34)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, this.cellSize * 0.43, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      // Subtle optical alignment ripple when rotated
+      if (this.alignmentPulse > 0) {
+        const p = 1 - this.alignmentPulse;
+        const r = this.cellSize * (0.31 + p * 0.19);
+        ctx.strokeStyle = `rgba(34, 211, 238, ${(this.alignmentPulse * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       // Precision turntable socket beneath the angled bumper wall
-      ctx.strokeStyle = isMovable
+      ctx.strokeStyle = movable
         ? 'rgba(34, 211, 238, 0.26)'
-        : 'rgba(148, 163, 184, 0.18)';
+        : 'rgba(148, 163, 184, 0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(0, 0, this.cellSize * 0.3, 0, Math.PI * 2);
@@ -1219,24 +1305,48 @@
       ctx.save();
       ctx.rotate(rad);
 
-      // Selection or hover rotated outline
-      if (isMovable && (this.isSelected || this.isHovered)) {
-        ctx.strokeStyle = this.isSelected
-          ? 'rgba(34, 211, 238, 0.92)'
-          : 'rgba(56, 189, 248, 0.52)';
-        ctx.lineWidth = this.isSelected ? 1.5 : 1;
+      // Selection, hover, or invalid rotated housing outline
+      if (this.isSelected || this.isHovered || hasInvalid) {
+        if (hasInvalid) {
+          ctx.strokeStyle = `rgba(248, 113, 113, ${Math.max(0.45, this.invalidPulse).toFixed(3)})`;
+        } else if (locked) {
+          ctx.strokeStyle = this.isSelected
+            ? 'rgba(245, 158, 11, 0.88)'
+            : 'rgba(245, 158, 11, 0.48)';
+        } else {
+          ctx.strokeStyle = this.isSelected
+            ? 'rgba(34, 211, 238, 0.92)'
+            : 'rgba(56, 189, 248, 0.52)';
+        }
+        ctx.lineWidth = this.isSelected || hasInvalid ? 1.5 : 1;
         ctx.strokeRect(-halfW - 4, -halfH - 4, this.width + 8, this.height + 8);
       }
 
+      // Orientation normal ticks on selected bumper
+      if (this.isSelected && !this.isDragSource) {
+        ctx.strokeStyle = locked
+          ? 'rgba(245, 158, 11, 0.55)'
+          : 'rgba(34, 211, 238, 0.65)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(0, -halfH - 2);
+        ctx.lineTo(0, -halfH - 8);
+        ctx.moveTo(0, halfH + 2);
+        ctx.lineTo(0, halfH + 8);
+        ctx.stroke();
+      }
+
       // Subtle reflective cyan edge aura
-      ctx.fillStyle = isMovable && this.isHovered
+      ctx.fillStyle = movable && this.isHovered
         ? 'rgba(34, 211, 238, 0.22)'
         : 'rgba(34, 211, 238, 0.14)';
       ctx.fillRect(-halfW - 1, -halfH - 2, this.width + 2, this.height + 4);
 
       // Metallic bumper wall body
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = isMovable && this.isSelected ? '#38bdf8' : '#64748b';
+      ctx.fillStyle = locked ? '#192234' : '#1e293b';
+      ctx.strokeStyle = movable && this.isSelected
+        ? '#38bdf8'
+        : (locked && (this.isSelected || this.isHovered) ? '#f59e0b' : '#64748b');
       ctx.lineWidth = 1.2;
       ctx.fillRect(-halfW, -halfH, this.width, this.height);
       ctx.strokeRect(-halfW, -halfH, this.width, this.height);
@@ -1251,21 +1361,33 @@
       ctx.lineTo(halfW - 2, halfH);
       ctx.stroke();
 
-      // Center mount pin (tungsten for fixed, cyan for movable)
-      ctx.fillStyle = isMovable ? '#22d3ee' : '#f59e0b';
+      // Locked clamp end-caps on locked/fixed mounts
+      if (locked) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.78)';
+        ctx.fillRect(-halfW, -halfH - 1.5, 4, this.height + 3);
+        ctx.fillRect(halfW - 4, -halfH - 1.5, 4, this.height + 3);
+      }
+
+      // Center mount pin (tungsten for locked/fixed, cyan for movable)
+      ctx.fillStyle = movable ? '#22d3ee' : '#f59e0b';
       ctx.beginPath();
       ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
 
-      // Subtle rotation degree indicator for selected movable bumper
-      if (this.isSelected && isMovable && !this.isDragSource) {
+      // Subtle orientation / lock degree indicator for selected bumper
+      if (this.isSelected && !this.isDragSource) {
         ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
-        ctx.fillText(`${Math.round(this.rotation)}°`, 0, -this.cellSize * 0.39);
+        ctx.fillStyle = hasInvalid
+          ? 'rgba(248, 113, 113, 0.95)'
+          : (locked ? 'rgba(245, 158, 11, 0.95)' : 'rgba(34, 211, 238, 0.92)');
+        const tag = locked
+          ? `${Math.round(this.rotation)}° · LOCKED`
+          : `${Math.round(this.rotation)}°`;
+        ctx.fillText(tag, 0, -this.cellSize * 0.44);
       }
 
       ctx.restore();

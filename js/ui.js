@@ -55,6 +55,12 @@
         hudEmitterPanel: document.getElementById('hud-emitter-panel'),
         hudEmitterDirection: document.getElementById('hud-emitter-direction'),
         hudEmitterAngle: document.getElementById('hud-emitter-angle'),
+        hudBumperPanel: document.getElementById('hud-bumper-panel'),
+        hudBumperLock: document.getElementById('hud-bumper-lock'),
+        hudBumperId: document.getElementById('hud-bumper-id'),
+        hudBumperAngle: document.getElementById('hud-bumper-angle'),
+        hudBumperStatus: document.getElementById('hud-bumper-status'),
+        hudBumperControls: document.getElementById('hud-bumper-controls'),
         hudProgressCompleted: document.getElementById('hud-progress-completed'),
         hudProgressChamber: document.getElementById('hud-progress-chamber'),
         completeEyebrow: document.getElementById('complete-eyebrow'),
@@ -442,6 +448,50 @@
             ? Math.round(state.emitterAngleDeg)
             : 0;
         this.elements.hudEmitterAngle.textContent = `${emitterDeg}°`;
+      }
+
+      const isBumperHudVisible = Boolean(
+        screen === SCREENS.GAMEPLAY &&
+        !state.isPaused &&
+        !state.isSettingsOpen &&
+        !isCompletedLock &&
+        !state.emitterSelected &&
+        state.bumperSelected
+      );
+      const isBumperLocked = Boolean(state.bumperLocked);
+      const rawPlacement = String(state.bumperPlacementStatus || 'READY');
+      const isInvalidPlacement =
+        !isBumperLocked &&
+        rawPlacement !== 'READY' &&
+        !rawPlacement.startsWith('VALID');
+
+      this.toggleOverlay(this.elements.hudBumperPanel, isBumperHudVisible);
+      if (this.elements.hudBumperPanel) {
+        this.elements.hudBumperPanel.classList.toggle('is-locked', isBumperLocked);
+        this.elements.hudBumperPanel.classList.toggle('is-invalid', isInvalidPlacement);
+      }
+      if (this.elements.hudBumperLock) {
+        this.elements.hudBumperLock.textContent = isBumperLocked ? 'LOCKED' : 'MOVABLE';
+      }
+      if (this.elements.hudBumperId) {
+        this.elements.hudBumperId.textContent = String(state.bumperId || 'BMP-01');
+      }
+      if (this.elements.hudBumperAngle) {
+        const bDeg =
+          typeof state.bumperAngleDeg === 'number' ? Math.round(state.bumperAngleDeg) : 0;
+        const outTag =
+          state.bumperHasReflection && typeof state.bumperReflectionAngleDeg === 'number'
+            ? ` → ${Math.round(state.bumperReflectionAngleDeg)}°`
+            : '';
+        this.elements.hudBumperAngle.textContent = `${bDeg}°${outTag}`;
+      }
+      if (this.elements.hudBumperStatus) {
+        this.elements.hudBumperStatus.textContent = rawPlacement;
+      }
+      if (this.elements.hudBumperControls) {
+        this.elements.hudBumperControls.innerHTML = isBumperLocked
+          ? 'FIXED MOUNT'
+          : '<kbd>R</kbd> <kbd>SHIFT+R</kbd> Rotate';
       }
 
       if (this.elements.btnPause) {

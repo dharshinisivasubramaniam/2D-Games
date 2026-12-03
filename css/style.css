@@ -647,6 +647,48 @@ body {
   font-size: 0.6rem;
 }
 
+.hud-bumper-status {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--cyan-electric);
+}
+
+.hud-bumper-panel.is-locked {
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow:
+    0 8px 24px rgba(2, 6, 16, 0.58),
+    0 0 16px rgba(245, 158, 11, 0.14);
+}
+
+.hud-bumper-panel.is-locked .hud-bumper-lock,
+.hud-bumper-panel.is-locked .hud-bumper-status {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--tungsten-warm);
+}
+
+.hud-bumper-panel.is-locked .hud-emitter-direction {
+  color: var(--tungsten-warm);
+}
+
+.hud-bumper-panel.is-invalid {
+  border-color: rgba(239, 68, 68, 0.58);
+  box-shadow:
+    0 8px 24px rgba(2, 6, 16, 0.6),
+    0 0 16px rgba(239, 68, 68, 0.18);
+}
+
+.hud-bumper-panel.is-invalid .hud-bumper-status {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.52);
+  color: #fca5a5;
+}
+
 .hud-hints {
   position: absolute;
   left: 50%;
@@ -778,6 +820,48 @@ body {
   color: var(--cyan-electric);
   font-family: var(--font-mono);
   font-size: 0.6rem;
+}
+
+.hud-bumper-status {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--cyan-electric);
+}
+
+.hud-bumper-panel.is-locked {
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow:
+    0 8px 24px rgba(2, 6, 16, 0.58),
+    0 0 16px rgba(245, 158, 11, 0.14);
+}
+
+.hud-bumper-panel.is-locked .hud-bumper-lock,
+.hud-bumper-panel.is-locked .hud-bumper-status {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--tungsten-warm);
+}
+
+.hud-bumper-panel.is-locked .hud-emitter-direction {
+  color: var(--tungsten-warm);
+}
+
+.hud-bumper-panel.is-invalid {
+  border-color: rgba(239, 68, 68, 0.58);
+  box-shadow:
+    0 8px 24px rgba(2, 6, 16, 0.6),
+    0 0 16px rgba(239, 68, 68, 0.18);
+}
+
+.hud-bumper-panel.is-invalid .hud-bumper-status {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.52);
+  color: #fca5a5;
 }
 
 .hud-hints {
