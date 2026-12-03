@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 11: Advanced bumper mechanics, reflection preview, locking, and precision placement.
+ * Phase 12: Dynamic laser beam effects, particles, and visual feedback.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.11.0',
-    PHASE_LABEL: 'PHASE 11 — ADVANCED BUMPER MECHANICS & REFLECTION CONTROL',
+    VERSION: '0.12.0',
+    PHASE_LABEL: 'PHASE 12 — DYNAMIC LASER BEAM EFFECTS & VISUAL FEEDBACK',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -33,6 +33,22 @@
       CORE_WIDTH: 2.5,
       GLOW_WIDTH: 9,
       DEFAULT_COLOR: '#22d3ee',
+    }),
+
+    EFFECTS: Object.freeze({
+      ENABLED: true,
+      MAX_PARTICLES: 96,
+      MAX_EFFECTS: 48,
+      PULSE_SPEED: 220,
+      PULSE_SPACING: 140,
+      PULSE_SIZE: 12,
+      GLOW_STRENGTH: 1.0,
+      REFLECTION_IMPACT_DURATION: 0.34,
+      SPARK_LIFETIME: 0.28,
+      EMITTER_ANIM_SPEED: 3.0,
+      EMITTER_FLASH_DURATION: 0.28,
+      RECEIVER_ACTIVATION_DURATION: 0.45,
+      ANODE_VISUAL_INTENSITY: 1.0,
     }),
 
     RECEIVER: Object.freeze({

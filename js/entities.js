@@ -89,6 +89,10 @@
       this.color = opts.color || '#22d3ee';
       this.cellSize = opts.cellSize || 64;
       this.pulsePhase = 0;
+      this.animSpeed =
+        typeof opts.animSpeed === 'number' && opts.animSpeed > 0 ? opts.animSpeed : 3.0;
+      this.flashDuration =
+        typeof opts.flashDuration === 'number' && opts.flashDuration > 0 ? opts.flashDuration : 0.28;
       this.direction = 'RIGHT';
       this.rotation = 0;
       this.visualRotation = 0;
@@ -96,8 +100,10 @@
         typeof opts.rotationAnimSpeed === 'number' ? opts.rotationAnimSpeed : 540;
       this.isSelected = Boolean(opts.isSelected);
       this.isHovered = false;
+      this.selectionAlpha = this.isSelected ? 1 : 0;
       this.selectionPulse = 0;
       this.alignmentPulse = 0;
+      this.emissionFlash = 0;
 
       if (typeof opts.rotation === 'number') {
         this.setRotation(opts.rotation, true);
@@ -211,6 +217,7 @@
 
     triggerAlignmentPulse() {
       this.alignmentPulse = 1;
+      this.emissionFlash = 1;
     }
 
     getDirectionVector() {
@@ -240,12 +247,27 @@
       if (!(typeof deltaTime === 'number' && Number.isFinite(deltaTime) && deltaTime > 0)) {
         return;
       }
-      this.pulsePhase += deltaTime * 2.6;
-      if (this.isSelected) {
+      this.pulsePhase += deltaTime * this.animSpeed;
+
+      const targetSelectionAlpha = this.isSelected ? 1 : 0;
+      const selStep = deltaTime * 8.5;
+      if (this.selectionAlpha < targetSelectionAlpha) {
+        this.selectionAlpha = Math.min(1, this.selectionAlpha + selStep);
+      } else if (this.selectionAlpha > targetSelectionAlpha) {
+        this.selectionAlpha = Math.max(0, this.selectionAlpha - selStep);
+      }
+
+      if (this.isSelected || this.selectionAlpha > 0.01) {
         this.selectionPulse += deltaTime * 3.5;
       }
       if (this.alignmentPulse > 0) {
         this.alignmentPulse = Math.max(0, this.alignmentPulse - deltaTime * 3.4);
+      }
+      if (this.emissionFlash > 0) {
+        this.emissionFlash = Math.max(
+          0,
+          this.emissionFlash - deltaTime / Math.max(0.05, this.flashDuration)
+        );
       }
 
       const delta = shortestAngleDeltaRad(this.visualRotation, this.rotation);
@@ -318,19 +340,21 @@
       ctx.save();
       ctx.translate(x, y);
 
-      // Hover or selection turntable ring (unrotated)
-      if (this.isSelected || this.isHovered) {
-        const ringAlpha = this.isSelected
-          ? 0.58 + 0.22 * Math.sin(this.selectionPulse)
-          : 0.34;
+      // Smoothly fading hover or selection turntable ring (unrotated)
+      if (this.selectionAlpha > 0.01 || this.isHovered) {
+        const selWave = 0.58 + 0.22 * Math.sin(this.selectionPulse);
+        const ringAlpha = Math.max(
+          this.isHovered ? 0.34 : 0,
+          selWave * this.selectionAlpha
+        );
         ctx.strokeStyle = `rgba(34, 211, 238, ${ringAlpha.toFixed(3)})`;
-        ctx.lineWidth = this.isSelected ? 1.85 : 1.25;
+        ctx.lineWidth = 1.25 + 0.6 * this.selectionAlpha;
         ctx.beginPath();
         ctx.arc(0, 0, cs * 0.41, 0, Math.PI * 2);
         ctx.stroke();
 
-        if (this.isSelected) {
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        if (this.selectionAlpha > 0.05) {
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(0.35 * this.selectionAlpha).toFixed(3)})`;
           ctx.lineWidth = 1;
           ctx.setLineDash([4, 4]);
           ctx.beginPath();
@@ -401,6 +425,20 @@
       ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
       ctx.fill();
 
+      // Subtle nozzle glow while emitting + brief emission flash on rotation
+      if (this.active) {
+        const nozzleR = radius * (0.45 + 0.4 * (this.emissionFlash || 0));
+        const nozzleAlpha = 0.28 + 0.14 * Math.sin(this.pulsePhase) + 0.52 * (this.emissionFlash || 0);
+        const nozzleGrad = ctx.createRadialGradient(barrelW, 0, 0.5, barrelW, 0, nozzleR);
+        nozzleGrad.addColorStop(0, `rgba(224, 250, 255, ${Math.min(0.95, nozzleAlpha).toFixed(3)})`);
+        nozzleGrad.addColorStop(0.5, `rgba(34, 211, 238, ${Math.min(0.6, nozzleAlpha * 0.55).toFixed(3)})`);
+        nozzleGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = nozzleGrad;
+        ctx.beginPath();
+        ctx.arc(barrelW, 0, nozzleR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Direction indicator chevron
       const tipX = barrelW + radius * 0.42;
       ctx.strokeStyle = this.color;
@@ -457,6 +495,9 @@
       this.pulsePhase = 0;
       this.activationProgress = this.isConnected ? 1 : 0;
       this.successBoost = 0;
+      this.isRejected = false;
+      this.rejectionReason = '';
+      this.rejectionPulse = 0;
       this.ringCooldown = 0;
       this.particleCooldown = 0;
       this.activationRings = [];
@@ -548,6 +589,8 @@
       const wasConnected = this.isConnected;
       this.isConnected = true;
       this.active = true;
+      this.isRejected = false;
+      this.rejectionReason = '';
       this.lastHitPoint =
         hitInfo && hitInfo.point
           ? { x: hitInfo.point.x, y: hitInfo.point.y }
@@ -568,11 +611,38 @@
       this.lastHitPoint = null;
     }
 
+    setRejectedState(rejected, reason) {
+      if (this.isConnected && this.active) {
+        this.isRejected = false;
+        this.rejectionReason = '';
+        return false;
+      }
+      this.isRejected = Boolean(rejected);
+      this.rejectionReason = this.isRejected ? String(reason || 'INVALID_DIRECTION') : '';
+      return this.isRejected;
+    }
+
+    getVisualState() {
+      if (this.isConnected && this.active) {
+        return this.activationProgress >= 0.85 ? 'CONNECTED' : 'DETECTING';
+      }
+      if (this.isRejected) {
+        return 'REJECTED';
+      }
+      if (this.activationProgress > 0.02) {
+        return 'DEACTIVATING';
+      }
+      return 'INACTIVE';
+    }
+
     resetReceiver() {
       this.isConnected = false;
       this.active = false;
       this.activationProgress = 0;
       this.successBoost = 0;
+      this.isRejected = false;
+      this.rejectionReason = '';
+      this.rejectionPulse = 0;
       this.pulsePhase = 0;
       this.ringCooldown = 0;
       this.particleCooldown = 0;
@@ -639,6 +709,9 @@
       if (deltaTime <= 0) return;
 
       this.pulsePhase += deltaTime * (this.isConnected ? 3.8 : 2.1);
+      if (this.isRejected) {
+        this.rejectionPulse += deltaTime * 3.0;
+      }
 
       const targetProgress = this.isConnected ? 1 : 0;
       if (this.activationProgress < targetProgress) {
@@ -729,16 +802,33 @@
         ctx.stroke();
       }
 
-      // Outer recognition halo (subtle warm amber standby -> bright pulsing cyan active)
+      // Outer recognition halo (idle amber -> restrained warning amber on rejection -> bright pulsing cyan active)
+      const rejWave = 0.5 + 0.5 * Math.sin(this.rejectionPulse || 0);
       const haloR = outerR + 3 + wave * (2.5 + 2.5 * act);
-      ctx.strokeStyle =
-        act > 0.05
-          ? `rgba(34, 211, 238, ${(0.18 + act * (0.28 + 0.25 * wave)).toFixed(3)})`
-          : `rgba(245, 158, 11, ${(0.16 + 0.16 * wave).toFixed(3)})`;
-      ctx.lineWidth = 1.5 + act * 0.6;
+      if (this.isRejected && act <= 0.05) {
+        ctx.strokeStyle = `rgba(245, 158, 11, ${(0.34 + 0.24 * rejWave).toFixed(3)})`;
+        ctx.lineWidth = 2.0;
+      } else {
+        ctx.strokeStyle =
+          act > 0.05
+            ? `rgba(34, 211, 238, ${(0.18 + act * (0.28 + 0.25 * wave)).toFixed(3)})`
+            : `rgba(245, 158, 11, ${(0.14 + 0.14 * wave).toFixed(3)})`;
+        ctx.lineWidth = 1.5 + act * 0.6;
+      }
       ctx.beginPath();
       ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Restrained directional warning arc when beam arrives from invalid direction / casing
+      if (this.isRejected && act <= 0.05) {
+        ctx.strokeStyle = `rgba(251, 146, 60, ${(0.42 + 0.22 * rejWave).toFixed(3)})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // Dark metallic outer housing
       ctx.fillStyle = act > 0.5 ? '#0f1c32' : '#0b1220';
@@ -1165,6 +1255,7 @@
 
     triggerAlignmentPulse() {
       this.alignmentPulse = 1;
+      this.emissionFlash = 1;
     }
 
     rotateBy(deltaDeg, immediate) {
@@ -1502,8 +1593,31 @@
       this.cooldownProgress = 0;
       this.thermalState = 'NORMAL';
       this.pulsePhase = 0;
+      this.visualIntensity =
+        typeof opts.visualIntensity === 'number' && opts.visualIntensity > 0
+          ? opts.visualIntensity
+          : 1.0;
 
       this.checkThermalState();
+    }
+
+    getVisualMode() {
+      if (this.isOverheated) return 'OVERHEATED';
+      if (this.isCritical) return 'CRITICAL';
+      if (this.isWarning) return 'WARNING';
+      if (this.heatExposure > 0) return 'HEATING';
+      return 'NORMAL';
+    }
+
+    getVisualSummary() {
+      const mode = this.getVisualMode();
+      const baseGlow = 0.14 + this.cooldownProgress * 0.5;
+      return {
+        thermalState: this.thermalState,
+        visualMode: mode,
+        heatProgress: this.cooldownProgress,
+        intensity: Number((baseGlow * this.visualIntensity).toFixed(3)),
+      };
     }
 
     syncScreenPosition(board) {
@@ -1623,12 +1737,13 @@
 
     update(deltaTime) {
       if (!(deltaTime > 0)) return;
+      const mode = this.getVisualMode();
       const pulseSpeed =
-        this.thermalState === 'OVERHEATED'
-          ? 9.0
-          : (this.thermalState === 'CRITICAL'
-              ? 6.2
-              : (this.thermalState === 'WARNING' ? 3.2 : 1.8));
+        mode === 'OVERHEATED'
+          ? 7.5
+          : (mode === 'CRITICAL'
+              ? 5.6
+              : (mode === 'WARNING' ? 3.2 : (mode === 'HEATING' ? 2.5 : 1.7)));
       this.pulsePhase += deltaTime * pulseSpeed;
     }
 
@@ -1638,27 +1753,34 @@
       const r = this.radius;
       const heat = this.cooldownProgress;
       const wave = 0.5 + 0.5 * Math.sin(this.pulsePhase);
+      const mode = this.getVisualMode();
+      const visScale = this.visualIntensity || 1.0;
 
       let ringRgb = '34, 211, 238';
       let filamentColor = 'rgba(245, 158, 11, 0.55)';
       let glowRgb = '34, 211, 238';
-      let glowAlpha = 0.14 + 0.12 * wave;
+      let glowAlpha = (0.12 + 0.1 * wave) * visScale;
 
-      if (this.thermalState === 'WARNING') {
+      if (mode === 'HEATING') {
+        ringRgb = '56, 189, 248';
+        filamentColor = '#f59e0b';
+        glowRgb = '245, 158, 11';
+        glowAlpha = (0.16 + heat * 0.28 + 0.08 * wave) * visScale;
+      } else if (mode === 'WARNING') {
         ringRgb = '245, 158, 11';
         filamentColor = '#fbbf24';
         glowRgb = '245, 158, 11';
-        glowAlpha = 0.28 + 0.22 * wave;
-      } else if (this.thermalState === 'CRITICAL') {
+        glowAlpha = (0.28 + 0.2 * wave) * visScale;
+      } else if (mode === 'CRITICAL') {
         ringRgb = '239, 68, 68';
         filamentColor = '#fb923c';
         glowRgb = '239, 68, 68';
-        glowAlpha = 0.42 + 0.32 * wave;
-      } else if (this.thermalState === 'OVERHEATED') {
+        glowAlpha = (0.4 + 0.28 * wave) * visScale;
+      } else if (mode === 'OVERHEATED') {
         ringRgb = '248, 113, 113';
         filamentColor = '#fef08a';
         glowRgb = '239, 68, 68';
-        glowAlpha = 0.58 + 0.34 * wave;
+        glowAlpha = (0.55 + 0.28 * wave) * visScale;
       }
 
       ctx.save();
@@ -1667,7 +1789,7 @@
       // Temperature-dependent outer thermal halo
       const haloR = r * (1.3 + heat * 0.45 + wave * (0.08 + heat * 0.12));
       const halo = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, haloR);
-      halo.addColorStop(0, `rgba(${glowRgb}, ${glowAlpha.toFixed(3)})`);
+      halo.addColorStop(0, `rgba(${glowRgb}, ${Math.min(0.88, glowAlpha).toFixed(3)})`);
       halo.addColorStop(1, `rgba(${glowRgb}, 0)`);
       ctx.fillStyle = halo;
       ctx.beginPath();
@@ -1686,21 +1808,30 @@
       const cylH = r * 1.48;
       const capH = Math.max(3, cylH * 0.16);
 
-      // Glass tube interior
-      ctx.fillStyle = 'rgba(13, 22, 38, 0.85)';
+      // Glass tube interior (scorched darkened amber tint when overheated)
+      ctx.fillStyle = mode === 'OVERHEATED'
+        ? 'rgba(38, 14, 16, 0.92)'
+        : 'rgba(13, 22, 38, 0.85)';
       ctx.strokeStyle = `rgba(${ringRgb}, ${(0.45 + 0.45 * heat).toFixed(3)})`;
       ctx.lineWidth = 1.4;
       ctx.fillRect(-cylW * 0.5, -cylH * 0.5, cylW, cylH);
       ctx.strokeRect(-cylW * 0.5, -cylH * 0.5, cylW, cylH);
 
-      // Warm tungsten filament inside glass cylinder
+      // Warm tungsten filament inside glass cylinder (fracture gap when overheated)
       ctx.strokeStyle = filamentColor;
       ctx.lineWidth = 1.6 + heat * 1.1;
       ctx.beginPath();
-      ctx.moveTo(0, -cylH * 0.32);
-      ctx.lineTo(-cylW * 0.16, -cylH * 0.1);
-      ctx.lineTo(cylW * 0.16, cylH * 0.1);
-      ctx.lineTo(0, cylH * 0.32);
+      if (mode === 'OVERHEATED') {
+        ctx.moveTo(0, -cylH * 0.32);
+        ctx.lineTo(-cylW * 0.16, -cylH * 0.08);
+        ctx.moveTo(cylW * 0.16, cylH * 0.08);
+        ctx.lineTo(0, cylH * 0.32);
+      } else {
+        ctx.moveTo(0, -cylH * 0.32);
+        ctx.lineTo(-cylW * 0.16, -cylH * 0.1);
+        ctx.lineTo(cylW * 0.16, cylH * 0.1);
+        ctx.lineTo(0, cylH * 0.32);
+      }
       ctx.stroke();
 
       // Subtle filament core glow

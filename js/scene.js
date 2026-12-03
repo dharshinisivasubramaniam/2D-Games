@@ -82,6 +82,9 @@
       this.entities = [];
       this.colliders = [];
       this.effects = [];
+      this.effectsManager = ns.EffectsManager ? new ns.EffectsManager(config) : null;
+      this.nozzleParticleCooldown = 0;
+      this.suppressInitialReflectionFx = false;
       this.successParticles = [];
       this.screenGlowAlpha = 0;
       this.onCompletionSequenceFinished = null;
@@ -162,6 +165,7 @@
       }
 
       if (ns.LaserEmitter && this.levelConfig.emitter) {
+        const fxCfg = (this.config && this.config.EFFECTS) || {};
         const emitterAnimSpeed =
           (this.config.INTERACTION &&
             (this.config.INTERACTION.EMITTER_ROTATION_ANIM_SPEED ||
@@ -170,6 +174,8 @@
         this.emitter = new ns.LaserEmitter({
           ...this.levelConfig.emitter,
           rotationAnimSpeed: emitterAnimSpeed,
+          animSpeed: fxCfg.EMITTER_ANIM_SPEED,
+          flashDuration: fxCfg.EMITTER_FLASH_DURATION,
         });
         this.emitter.isSelected = false;
         this.emitter.isHovered = false;
@@ -178,11 +184,17 @@
 
       if (ns.TargetReceiver && this.levelConfig.receiver) {
         const rxCfg = (this.config && this.config.RECEIVER) || {};
+        const fxCfg = (this.config && this.config.EFFECTS) || {};
+        const durSpeed =
+          typeof fxCfg.RECEIVER_ACTIVATION_DURATION === 'number' &&
+          fxCfg.RECEIVER_ACTIVATION_DURATION > 0
+            ? 1 / fxCfg.RECEIVER_ACTIVATION_DURATION
+            : 2.2;
         const receiverOpts = {
           housingRadiusRatio: rxCfg.HOUSING_RADIUS_RATIO,
           apertureRadiusRatio: rxCfg.APERTURE_RADIUS_RATIO,
           angularTolerance: rxCfg.DEFAULT_ANGULAR_TOLERANCE_DEG,
-          activationSpeed: rxCfg.ACTIVATION_SPEED,
+          activationSpeed: Math.max(rxCfg.ACTIVATION_SPEED || 4.5, durSpeed),
           deactivationSpeed: rxCfg.DEACTIVATION_SPEED,
           ...this.levelConfig.receiver,
         };
@@ -214,6 +226,7 @@
 
       if (ns.GlassAnode && Array.isArray(this.levelConfig.anodes)) {
         const tCfg = (this.config && this.config.THERMAL) || {};
+        const fxCfg = (this.config && this.config.EFFECTS) || {};
         for (let i = 0; i < this.levelConfig.anodes.length; i++) {
           const anodeOpts = {
             ambientTemperature: tCfg.AMBIENT_TEMPERATURE,
@@ -225,6 +238,7 @@
             criticalThreshold: tCfg.CRITICAL_THRESHOLD,
             overheatThreshold: tCfg.OVERHEAT_THRESHOLD,
             radiusRatio: tCfg.ANODE_RADIUS_RATIO,
+            visualIntensity: fxCfg.ANODE_VISUAL_INTENSITY,
             ...this.levelConfig.anodes[i],
           };
           const anode = new ns.GlassAnode(anodeOpts);
@@ -249,6 +263,7 @@
       this.resetLevelCompletion();
       this.resetThermalState();
       this.isInitialized = true;
+      this.suppressInitialReflectionFx = true;
 
       this.initializeLaser();
     }
@@ -341,6 +356,11 @@
         return false;
       }
       if (this.emitter.rotateBy(deltaDeg, immediate)) {
+        const nozzle = this.emitter.getNozzlePosition();
+        const dir = this.emitter.getDirectionVector();
+        if (this.effectsManager) {
+          this.effectsManager.spawnEmitterFlash(nozzle.x, nozzle.y, dir);
+        }
         this.spawnPlacementEffect(
           this.emitter.position.x,
           this.emitter.position.y
@@ -360,6 +380,11 @@
         return false;
       }
       if (this.emitter.alignToDirection(direction, immediate)) {
+        const nozzle = this.emitter.getNozzlePosition();
+        const dir = this.emitter.getDirectionVector();
+        if (this.effectsManager) {
+          this.effectsManager.spawnEmitterFlash(nozzle.x, nozzle.y, dir);
+        }
         this.spawnPlacementEffect(
           this.emitter.position.x,
           this.emitter.position.y
@@ -422,6 +447,17 @@
       this.syncLaserToEmitter();
       this.laser.trace(this.bumpers, this.boardBounds);
       this.lastGeometrySignature = this.computeGeometrySignature();
+      if (this.effectsManager) {
+        if (this.suppressInitialReflectionFx) {
+          // Record initial reflection vertices without spawning initial spark bursts
+          this.effectsManager.syncReflections(this.laser.segments, true, true);
+          this.suppressInitialReflectionFx = false;
+        } else {
+          this.effectsManager.syncReflections(this.laser.segments, false, false);
+        }
+      } else {
+        this.suppressInitialReflectionFx = false;
+      }
       this.updateReceiverState();
       this.updateAnodeExposure();
     }
@@ -476,13 +512,54 @@
 
     updateReceiverState() {
       if (!this.receiver) return false;
-      const valid = this.isReceiverConnectionValid();
-      if (valid) {
-        const intersection = this.checkReceiverIntersection();
-        this.activateReceiver(intersection);
-        return true;
+      const intersection = this.checkReceiverIntersection();
+      if (intersection) {
+        const entry = this.validateReceiverEntry(intersection);
+        if (entry && entry.valid) {
+          this.activateReceiver(intersection);
+          return true;
+        }
+        this.deactivateReceiver();
+        if (typeof this.receiver.setRejectedState === 'function') {
+          this.receiver.setRejectedState(true, entry ? entry.reason : 'INVALID_DIRECTION');
+        }
+        return false;
       }
+
+      // Check outer housing graze for visual rejected-entry feedback only
       this.deactivateReceiver();
+      let housingHit = false;
+      if (this.laser && Array.isArray(this.laser.segments) && this.receiver.position) {
+        const ns = global.LaserViaduct || {};
+        const segCircle = ns.ReceiverSystem && ns.ReceiverSystem.intersectSegmentCircle;
+        if (typeof segCircle === 'function') {
+          const hr =
+            typeof this.receiver.getHousingRadius === 'function'
+              ? this.receiver.getHousingRadius()
+              : (this.receiver.cellSize || 64) * 0.34;
+          for (let i = 0; i < this.laser.segments.length; i++) {
+            const s = this.laser.segments[i];
+            if (
+              s &&
+              segCircle(
+                s.startX,
+                s.startY,
+                s.endX,
+                s.endY,
+                this.receiver.position.x,
+                this.receiver.position.y,
+                hr
+              )
+            ) {
+              housingHit = true;
+              break;
+            }
+          }
+        }
+      }
+      if (typeof this.receiver.setRejectedState === 'function') {
+        this.receiver.setRejectedState(housingHit, housingHit ? 'OUTER_HOUSING_BLOCKED' : '');
+      }
       return false;
     }
 
@@ -508,6 +585,9 @@
 
     setGameplayActive(active) {
       this.gameplayActive = Boolean(active);
+      if (this.effectsManager) {
+        this.effectsManager.setPaused(!this.gameplayActive);
+      }
       if (!this.gameplayActive) {
         this.cancelDrag();
       }
@@ -1592,6 +1672,7 @@
           this.entities[i].syncScreenPosition(this.board);
         }
       }
+      this.suppressInitialReflectionFx = true;
       this.resetLaser();
     }
 
@@ -1626,6 +1707,29 @@
         if (effect && effect.finished) {
           this.effects.splice(i, 1);
         }
+      }
+
+      if (this.effectsManager) {
+        if (
+          this.emitter &&
+          this.emitter.active &&
+          !this.isInputLocked() &&
+          !this.effectsManager.isPaused()
+        ) {
+          this.nozzleParticleCooldown -= deltaTime;
+          if (this.nozzleParticleCooldown <= 0) {
+            const nozzle = this.emitter.getNozzlePosition();
+            const dir = this.emitter.getDirectionVector();
+            this.effectsManager.spawnNozzleParticle(
+              nozzle.x,
+              nozzle.y,
+              dir,
+              this.emitter.cellSize
+            );
+            this.nozzleParticleCooldown = 0.14;
+          }
+        }
+        this.effectsManager.update(deltaTime);
       }
 
       this.updateLaser(deltaTime);
@@ -1819,6 +1923,10 @@
         }
       }
 
+      if (this.effectsManager) {
+        this.effectsManager.render(ctx);
+      }
+
       // Render drag snap highlight and translucent placement preview
       if (this.dragState.active && this.dragState.bumper && this.board) {
         const cs = this.board.cellSize;
@@ -1929,6 +2037,11 @@
         this.laser.reset();
         this.laser = null;
       }
+      if (this.effectsManager) {
+        this.effectsManager.reset();
+      }
+      this.nozzleParticleCooldown = 0;
+      this.suppressInitialReflectionFx = false;
       this.resetThermalState();
       this.resetLevelCompletion();
       this.resetReceiver();

@@ -162,6 +162,7 @@
   class LaserBeam {
     constructor(config, options) {
       const laserCfg = (config && config.LASER) || {};
+      const fxCfg = (config && config.EFFECTS) || {};
       const opts = options || {};
 
       this.config = config || null;
@@ -182,7 +183,26 @@
       this.coreWidth = laserCfg.CORE_WIDTH || 2.5;
       this.glowWidth = laserCfg.GLOW_WIDTH || 9;
 
+      this.effectsEnabled = fxCfg.ENABLED !== undefined ? Boolean(fxCfg.ENABLED) : true;
+      this.pulseSpeed =
+        typeof opts.pulseSpeed === 'number'
+          ? opts.pulseSpeed
+          : (typeof fxCfg.PULSE_SPEED === 'number' ? fxCfg.PULSE_SPEED : 220);
+      this.pulseSpacing =
+        typeof opts.pulseSpacing === 'number'
+          ? opts.pulseSpacing
+          : (typeof fxCfg.PULSE_SPACING === 'number' ? fxCfg.PULSE_SPACING : 140);
+      this.pulseSize =
+        typeof opts.pulseSize === 'number'
+          ? opts.pulseSize
+          : (typeof fxCfg.PULSE_SIZE === 'number' ? fxCfg.PULSE_SIZE : 12);
+      this.glowStrength =
+        typeof opts.glowStrength === 'number'
+          ? opts.glowStrength
+          : (typeof fxCfg.GLOW_STRENGTH === 'number' ? fxCfg.GLOW_STRENGTH : 1.0);
+
       this.totalDistance = 0;
+      this.elapsedTime = 0;
       this.pulsePhase = 0;
       this.successBoost = 0;
 
@@ -224,6 +244,7 @@
     reset() {
       this.segments.length = 0;
       this.totalDistance = 0;
+      this.elapsedTime = 0;
       this.pulsePhase = 0;
       this.successBoost = 0;
     }
@@ -342,15 +363,75 @@
       return this.segments;
     }
 
+    getEnergyPulses(elapsedOverride) {
+      const pulses = [];
+      if (!this.active || !this.effectsEnabled || this.segments.length === 0 || this.totalDistance <= 1e-3) {
+        return pulses;
+      }
+
+      const elapsed =
+        typeof elapsedOverride === 'number' && Number.isFinite(elapsedOverride)
+          ? Math.max(0, elapsedOverride)
+          : this.elapsedTime;
+      const spacing = Math.max(24, this.pulseSpacing || 140);
+      const speed = Math.max(10, this.pulseSpeed || 220);
+      const phaseOffset = (elapsed * speed) % spacing;
+
+      let segIndex = 0;
+      let segStartDist = 0;
+
+      for (let d = phaseOffset; d <= this.totalDistance; d += spacing) {
+        while (
+          segIndex < this.segments.length - 1 &&
+          d > segStartDist + (this.segments[segIndex].length || 0)
+        ) {
+          segStartDist += this.segments[segIndex].length || 0;
+          segIndex += 1;
+        }
+
+        const seg = this.segments[segIndex];
+        if (!seg || !(seg.length > 1e-6)) continue;
+
+        const localDist = Math.max(0, Math.min(seg.length, d - segStartDist));
+        const dx = seg.endX - seg.startX;
+        const dy = seg.endY - seg.startY;
+        const dirLen = Math.hypot(dx, dy) || 1;
+        const dirX = dx / dirLen;
+        const dirY = dy / dirLen;
+        const t = localDist / seg.length;
+        const edgeFade = Math.min(1, Math.min(localDist, seg.length - localDist) / 14 + 0.35);
+
+        pulses.push({
+          x: seg.startX + dirX * localDist,
+          y: seg.startY + dirY * localDist,
+          dirX,
+          dirY,
+          segmentIndex: segIndex,
+          distanceAlongBeam: d,
+          t,
+          intensity: Math.max(0.35, Math.min(1, edgeFade)),
+        });
+      }
+
+      return pulses;
+    }
+
     update(deltaTime) {
+      if (!(typeof deltaTime === 'number' && Number.isFinite(deltaTime) && deltaTime > 0)) {
+        return;
+      }
+      this.elapsedTime += deltaTime;
       this.pulsePhase += deltaTime * 5.2;
     }
 
     render(ctx) {
       if (!ctx || !this.active || this.segments.length === 0) return;
 
-      const pulse = 0.88 + 0.12 * Math.sin(this.pulsePhase);
+      const pulse = 0.9 + 0.1 * Math.sin(this.pulsePhase);
       const boost = this.successBoost || 0;
+      const gStrength = this.glowStrength;
+      const firstSeg = this.segments[0];
+      const lastSeg = this.segments[this.segments.length - 1];
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -358,29 +439,46 @@
 
       // Build continuous path from traced segments
       ctx.beginPath();
-      ctx.moveTo(this.segments[0].startX, this.segments[0].startY);
+      ctx.moveTo(firstSeg.startX, firstSeg.startY);
       for (let i = 0; i < this.segments.length; i++) {
         ctx.lineTo(this.segments[i].endX, this.segments[i].endY);
       }
 
-      // Soft outer neon-blue aura (brightens cleanly during completion sequence)
-      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.16 + 0.18 * boost).toFixed(3)})`;
-      ctx.lineWidth = this.glowWidth * (1.45 + 0.5 * boost);
+      // Layer A: Soft additive atmospheric aura
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(Math.min(0.45, (0.14 + 0.16 * boost) * gStrength)).toFixed(3)})`;
+      ctx.lineWidth = this.glowWidth * (1.55 + 0.5 * boost) * Math.max(0.6, gStrength);
       ctx.stroke();
 
-      // Inner cyan glow halo
-      ctx.strokeStyle = `rgba(34, 211, 238, ${(0.38 + 0.34 * boost).toFixed(3)})`;
-      ctx.lineWidth = this.glowWidth * (pulse + 0.45 * boost);
+      // Layer B: Controlled cyan halo with restrained shadow blur
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.65)';
+      ctx.shadowBlur = Math.min(14, (6 + 5 * boost) * gStrength);
+      ctx.strokeStyle = `rgba(34, 211, 238, ${(Math.min(0.85, (0.36 + 0.34 * boost) * gStrength)).toFixed(3)})`;
+      ctx.lineWidth = this.glowWidth * (pulse + 0.4 * boost);
       ctx.stroke();
+      ctx.restore();
 
-      // Crisp bright cyan/white beam core
-      ctx.strokeStyle = boost > 0.2 ? '#ffffff' : '#e0faff';
+      // Layer C: Crisp central core with subtle beam-axis luminance gradient
+      const coreGrad = ctx.createLinearGradient(
+        firstSeg.startX,
+        firstSeg.startY,
+        lastSeg.endX,
+        lastSeg.endY
+      );
+      coreGrad.addColorStop(0, boost > 0.2 ? '#ffffff' : '#ecfeff');
+      coreGrad.addColorStop(0.5, '#e0faff');
+      coreGrad.addColorStop(1, boost > 0.2 ? '#ffffff' : '#bae6fd');
+      ctx.strokeStyle = coreGrad;
       ctx.lineWidth = this.coreWidth + 1.1 * boost;
       ctx.stroke();
 
+      // Layer D: Animated energy pulses travelling cleanly along each segment
+      if (this.effectsEnabled) {
+        this.renderEnergyPulses(ctx, boost);
+      }
+
       // Smooth luminous emitter origin & final endpoint caps
-      const firstSeg = this.segments[0];
-      const lastSeg = this.segments[this.segments.length - 1];
       this.drawEndpointFlare(ctx, firstSeg.startX, firstSeg.startY, 4.5 + 1.5 * boost, pulse);
       this.drawEndpointFlare(ctx, lastSeg.endX, lastSeg.endY, 5 + 1.5 * boost, pulse);
 
@@ -390,6 +488,43 @@
         if (seg.reflected && seg.hitPoint) {
           this.drawReflectionSpark(ctx, seg.hitPoint.x, seg.hitPoint.y, seg.hitNormal, pulse);
         }
+      }
+
+      ctx.restore();
+    }
+
+    renderEnergyPulses(ctx, boost) {
+      const pulses = this.getEnergyPulses();
+      if (pulses.length === 0) return;
+
+      const pSize = Math.max(6, this.pulseSize || 12);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < pulses.length; i++) {
+        const pt = pulses[i];
+        const alpha = (0.52 + 0.25 * (boost || 0)) * pt.intensity;
+
+        // Soft circular traveling aura
+        const auraR = pSize * 0.95;
+        const grad = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, auraR);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.95, alpha * 1.25).toFixed(3)})`);
+        grad.addColorStop(0.35, `rgba(34, 211, 238, ${alpha.toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Compact bright filament streak aligned along propagation vector
+        const halfLen = pSize * 0.68;
+        ctx.strokeStyle = `rgba(224, 250, 255, ${Math.min(0.95, alpha * 1.15).toFixed(3)})`;
+        ctx.lineWidth = this.coreWidth * 1.35;
+        ctx.beginPath();
+        ctx.moveTo(pt.x - pt.dirX * halfLen, pt.y - pt.dirY * halfLen);
+        ctx.lineTo(pt.x + pt.dirX * halfLen, pt.y + pt.dirY * halfLen);
+        ctx.stroke();
       }
 
       ctx.restore();
