@@ -560,20 +560,20 @@ body {
 /* Contextual Emitter Alignment HUD */
 .hud-emitter-panel {
   position: absolute;
-  top: 54px;
+  top: 47px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 13px;
+  padding: 3px 12px;
   border-radius: 999px;
-  background: rgba(11, 20, 36, 0.92);
+  background: rgba(11, 20, 36, 0.94);
   border: 1px solid rgba(34, 211, 238, 0.45);
   box-shadow:
-    0 8px 24px rgba(2, 6, 16, 0.55),
-    0 0 16px rgba(34, 211, 238, 0.14);
+    0 6px 18px rgba(2, 6, 16, 0.58),
+    0 0 14px rgba(34, 211, 238, 0.14);
   pointer-events: none;
   white-space: nowrap;
   font-family: var(--font-mono);
@@ -735,20 +735,20 @@ body {
   /* Contextual Emitter Alignment HUD */
 .hud-emitter-panel {
   position: absolute;
-  top: 54px;
+  top: 47px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 13px;
+  padding: 3px 12px;
   border-radius: 999px;
-  background: rgba(11, 20, 36, 0.92);
+  background: rgba(11, 20, 36, 0.94);
   border: 1px solid rgba(34, 211, 238, 0.45);
   box-shadow:
-    0 8px 24px rgba(2, 6, 16, 0.55),
-    0 0 16px rgba(34, 211, 238, 0.14);
+    0 6px 18px rgba(2, 6, 16, 0.58),
+    0 0 14px rgba(34, 211, 238, 0.14);
   pointer-events: none;
   white-space: nowrap;
   font-family: var(--font-mono);

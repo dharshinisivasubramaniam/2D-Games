@@ -994,6 +994,12 @@
       if (!bumper || !this.board) {
         return { valid: false, reason: 'INVALID_BOARD' };
       }
+      if (
+        (typeof bumper.isLocked === 'function' && bumper.isLocked()) ||
+        (typeof bumper.isMovable === 'function' && !bumper.isMovable())
+      ) {
+        return { valid: false, reason: 'LOCKED' };
+      }
       const ns = global.LaserViaduct || {};
       const validate = ns.EntityHelpers && ns.EntityHelpers.validateBumperPlacement;
       if (typeof validate !== 'function') {

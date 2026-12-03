@@ -1080,14 +1080,6 @@
   }
 
   function validateBumperPlacement(col, row, movingBumper, board, emitter, receiver, bumpers) {
-    if (
-      movingBumper &&
-      ((typeof movingBumper.isLocked === 'function' && movingBumper.isLocked()) ||
-        (typeof movingBumper.isMovable === 'function' && !movingBumper.isMovable()))
-    ) {
-      return { valid: false, reason: 'LOCKED' };
-    }
-
     if (!board || col < 0 || col >= board.cols || row < 0 || row >= board.rows) {
       return { valid: false, reason: 'OUT_OF_BOUNDS' };
     }
