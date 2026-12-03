@@ -174,6 +174,9 @@
           this.state.thermalProgress = 0;
           this.state.isThermalFailed = false;
           this.state.thermalFailureReason = '';
+          this.state.emitterSelected = false;
+          this.state.emitterDirection = 'RIGHT';
+          this.state.emitterAngleDeg = 0;
           this.state.score = initialScore;
           if (this.scene) {
             this.scene.destroyGameplay();
@@ -340,6 +343,16 @@
               failureReason: '',
             };
 
+      const emitterSummary =
+        this.scene && typeof this.scene.getEmitterSummary === 'function'
+          ? this.scene.getEmitterSummary()
+          : {
+              selected: false,
+              direction: 'RIGHT',
+              angleDeg: 0,
+              active: false,
+            };
+
       const changed =
         this.state.targetConnected !== connected ||
         this.state.levelCompleted !== summary.levelCompleted ||
@@ -353,7 +366,10 @@
         this.state.maxAnodeTemperature !== thermal.maxTemperature ||
         this.state.thermalStatus !== thermal.status ||
         this.state.isThermalFailed !== thermal.overheated ||
-        this.state.thermalFailureReason !== thermal.failureReason;
+        this.state.thermalFailureReason !== thermal.failureReason ||
+        this.state.emitterSelected !== emitterSummary.selected ||
+        this.state.emitterDirection !== emitterSummary.direction ||
+        this.state.emitterAngleDeg !== emitterSummary.angleDeg;
 
       if (changed) {
         this.state.targetConnected = connected;
@@ -370,6 +386,9 @@
         this.state.thermalProgress = thermal.progress;
         this.state.isThermalFailed = thermal.overheated;
         this.state.thermalFailureReason = thermal.failureReason;
+        this.state.emitterSelected = emitterSummary.selected;
+        this.state.emitterDirection = emitterSummary.direction;
+        this.state.emitterAngleDeg = emitterSummary.angleDeg;
 
         if (!suppressNotify) {
           this.notifyStateChange();
@@ -529,6 +548,7 @@
             return;
           }
           if (this.scene && this.scene.handleEscape()) {
+            this.syncGameplayTelemetry(false);
             return;
           }
           this.transitionTo(SCREENS.PAUSED);

@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 9: Thermal hazard system, five-level progression, completion, and scoring.
+ * Phase 10: Advanced emitter control, laser routing, thermal hazards, and progression.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.9.0',
-    PHASE_LABEL: 'PHASE 09 — THERMAL HAZARD & OVERHEATING SYSTEM',
+    VERSION: '0.10.0',
+    PHASE_LABEL: 'PHASE 10 — ADVANCED EMITTER CONTROL & LASER ROUTING',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -77,6 +77,9 @@
       ROTATION_STEP_DEG: 45,
       ROTATION_ANIM_SPEED: 540,
       BUMPER_HIT_PADDING: 8,
+      EMITTER_ROTATION_STEP_DEG: 45,
+      EMITTER_ROTATION_ANIM_SPEED: 540,
+      EMITTER_HIT_PADDING: 8,
     }),
 
     LOOP: Object.freeze({
@@ -307,6 +310,9 @@
         thermalProgress: 0,
         isThermalFailed: false,
         thermalFailureReason: '',
+        emitterSelected: false,
+        emitterDirection: 'RIGHT',
+        emitterAngleDeg: 0,
         score: initialScore,
         settings: {
           showGrid: true,

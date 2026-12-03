@@ -557,6 +557,96 @@ body {
   background: rgba(148, 163, 184, 0.1);
 }
 
+/* Contextual Emitter Alignment HUD */
+.hud-emitter-panel {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(11, 20, 36, 0.92);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  box-shadow:
+    0 8px 24px rgba(2, 6, 16, 0.55),
+    0 0 16px rgba(34, 211, 238, 0.14);
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.hud-emitter-panel.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.hud-emitter-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.36);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cyan-electric);
+}
+
+.hud-emitter-title {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.hud-emitter-sep {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.hud-emitter-direction {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan-electric);
+}
+
+.hud-emitter-angle {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--tungsten-warm);
+}
+
+.hud-emitter-hint {
+  margin-left: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
+  font-size: 0.62rem;
+  color: var(--text-secondary);
+}
+
+.hud-emitter-hint kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-right: 2px;
+  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.32);
+  color: var(--cyan-electric);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+}
+
 .hud-hints {
   position: absolute;
   left: 50%;
@@ -600,7 +690,97 @@ body {
 }
 
 @media (max-width: 960px) {
-  .hud-hints {
+  /* Contextual Emitter Alignment HUD */
+.hud-emitter-panel {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(11, 20, 36, 0.92);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  box-shadow:
+    0 8px 24px rgba(2, 6, 16, 0.55),
+    0 0 16px rgba(34, 211, 238, 0.14);
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.hud-emitter-panel.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.hud-emitter-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.36);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cyan-electric);
+}
+
+.hud-emitter-title {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.hud-emitter-sep {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.hud-emitter-direction {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan-electric);
+}
+
+.hud-emitter-angle {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--tungsten-warm);
+}
+
+.hud-emitter-hint {
+  margin-left: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
+  font-size: 0.62rem;
+  color: var(--text-secondary);
+}
+
+.hud-emitter-hint kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-right: 2px;
+  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.32);
+  color: var(--cyan-electric);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+}
+
+.hud-hints {
     display: none;
   }
 }
@@ -1453,6 +1633,17 @@ body {
   }
 
   .hud-center {
+    display: none;
+  }
+
+  .hud-emitter-panel {
+    top: auto;
+    bottom: 10px;
+    padding: 4px 10px;
+    gap: 6px;
+  }
+
+  .hud-emitter-hint {
     display: none;
   }
 

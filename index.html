@@ -110,13 +110,23 @@
         </div>
       </div>
 
+      <!-- Contextual Emitter Control HUD (visible when emitter is selected) -->
+      <div id="hud-emitter-panel" class="hud-emitter-panel is-hidden" aria-hidden="true" role="status" aria-live="polite">
+        <span class="hud-emitter-badge">SELECTED</span>
+        <span class="hud-emitter-title">EMITTER ALIGNMENT</span>
+        <span class="hud-emitter-sep" aria-hidden="true">//</span>
+        <span id="hud-emitter-direction" class="hud-emitter-direction">UP</span>
+        <span id="hud-emitter-angle" class="hud-emitter-angle">270°</span>
+        <span class="hud-emitter-hint"><kbd>Q</kbd> <kbd>E</kbd> Rotate 45°</span>
+      </div>
+
       <!-- Minimal Contextual Control Hints (visible during gameplay) -->
       <div id="hud-hints" class="hud-hints is-hidden" aria-hidden="true">
-        <span class="hud-hint-item"><kbd>DRAG</kbd> Move bumper</span>
+        <span class="hud-hint-item"><kbd>DRAG</kbd> Move</span>
         <span class="hud-hint-sep" aria-hidden="true">&middot;</span>
-        <span class="hud-hint-item"><kbd>R</kbd> Rotate CW</span>
+        <span class="hud-hint-item"><kbd>R</kbd> Bumper</span>
         <span class="hud-hint-sep" aria-hidden="true">&middot;</span>
-        <span class="hud-hint-item"><kbd>SHIFT + R</kbd> Rotate CCW</span>
+        <span class="hud-hint-item"><kbd>Q</kbd>/<kbd>E</kbd> Emitter</span>
         <span class="hud-hint-sep" aria-hidden="true">&middot;</span>
         <span class="hud-hint-item"><kbd>ESC</kbd> Cancel</span>
       </div>

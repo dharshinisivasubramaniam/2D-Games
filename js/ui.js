@@ -52,6 +52,9 @@
         hudThermalState: document.getElementById('hud-thermal-state'),
         hudThermalValue: document.getElementById('hud-thermal-value'),
         hudThermalFill: document.getElementById('hud-thermal-fill'),
+        hudEmitterPanel: document.getElementById('hud-emitter-panel'),
+        hudEmitterDirection: document.getElementById('hud-emitter-direction'),
+        hudEmitterAngle: document.getElementById('hud-emitter-angle'),
         hudProgressCompleted: document.getElementById('hud-progress-completed'),
         hudProgressChamber: document.getElementById('hud-progress-chamber'),
         completeEyebrow: document.getElementById('complete-eyebrow'),
@@ -419,6 +422,27 @@
         screen === SCREENS.LEVEL_COMPLETE ||
         screen === SCREENS.GAME_OVER
       );
+
+      const isEmitterHudVisible = Boolean(
+        screen === SCREENS.GAMEPLAY &&
+        !state.isPaused &&
+        !state.isSettingsOpen &&
+        !isCompletedLock &&
+        state.emitterSelected
+      );
+      this.toggleOverlay(this.elements.hudEmitterPanel, isEmitterHudVisible);
+      if (this.elements.hudEmitterDirection) {
+        this.elements.hudEmitterDirection.textContent = String(
+          state.emitterDirection || 'RIGHT'
+        );
+      }
+      if (this.elements.hudEmitterAngle) {
+        const emitterDeg =
+          typeof state.emitterAngleDeg === 'number'
+            ? Math.round(state.emitterAngleDeg)
+            : 0;
+        this.elements.hudEmitterAngle.textContent = `${emitterDeg}°`;
+      }
 
       if (this.elements.btnPause) {
         this.elements.btnPause.disabled = isCompletedLock;

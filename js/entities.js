@@ -1,10 +1,21 @@
 /**
  * Laser Viaduct — Laboratory Optical Entities
- * Phase 6: LaserEmitter, TargetReceiver (with optical aperture detection &
- * activation feedback), and angled Bumper entities.
+ * Phase 10: LaserEmitter (8-way interactive control & smooth rotation),
+ * TargetReceiver, GlassAnode, and angled Bumper entities.
  */
 (function (global) {
   'use strict';
+
+  const EMITTER_DIRECTIONS = Object.freeze([
+    'RIGHT',
+    'DOWN_RIGHT',
+    'DOWN',
+    'DOWN_LEFT',
+    'LEFT',
+    'UP_LEFT',
+    'UP',
+    'UP_RIGHT',
+  ]);
 
   const DIRECTION_TO_RAD = Object.freeze({
     RIGHT: 0,
@@ -16,6 +27,24 @@
     UP: -Math.PI * 0.5,
     UP_RIGHT: -Math.PI * 0.25,
   });
+
+  function normalizeAngleRad(rad) {
+    const twoPi = Math.PI * 2;
+    let r = rad % twoPi;
+    if (r <= -Math.PI) r += twoPi;
+    if (r > Math.PI) r -= twoPi;
+    return r;
+  }
+
+  function shortestAngleDeltaRad(fromRad, toRad) {
+    return normalizeAngleRad(toRad - fromRad);
+  }
+
+  function getEmitterDirectionFromAngleDeg(deg) {
+    const norm = ((deg % 360) + 360) % 360;
+    const index = ((Math.round(norm / 45) % 8) + 8) % 8;
+    return EMITTER_DIRECTIONS[index];
+  }
 
   function createPosition(col, row) {
     return { col: col || 0, row: row || 0, x: 0, y: 0 };
@@ -62,20 +91,31 @@
       this.pulsePhase = 0;
       this.direction = 'RIGHT';
       this.rotation = 0;
+      this.visualRotation = 0;
+      this.rotationAnimSpeed =
+        typeof opts.rotationAnimSpeed === 'number' ? opts.rotationAnimSpeed : 540;
+      this.isSelected = Boolean(opts.isSelected);
+      this.isHovered = false;
+      this.selectionPulse = 0;
+      this.alignmentPulse = 0;
 
       if (typeof opts.rotation === 'number') {
-        this.setRotation(opts.rotation);
+        this.setRotation(opts.rotation, true);
       } else {
-        this.setDirection(opts.direction || 'RIGHT');
+        this.setDirection(opts.direction || 'RIGHT', true);
       }
+      this.visualRotation = this.rotation;
     }
 
-    setDirection(direction) {
+    setDirection(direction, immediate) {
       if (direction && typeof direction === 'object' && typeof direction.x === 'number' && typeof direction.y === 'number') {
         const len = Math.hypot(direction.x, direction.y);
         if (len > 1e-9) {
-          this.rotation = Math.atan2(direction.y, direction.x);
+          this.rotation = normalizeAngleRad(Math.atan2(direction.y, direction.x));
           this.direction = { x: direction.x / len, y: direction.y / len };
+          if (immediate) {
+            this.visualRotation = this.rotation;
+          }
           return;
         }
       }
@@ -84,14 +124,93 @@
       const resolved = key in DIRECTION_TO_RAD ? key : 'RIGHT';
       this.direction = resolved;
       this.rotation = DIRECTION_TO_RAD[resolved];
+      if (immediate) {
+        this.visualRotation = this.rotation;
+      }
     }
 
-    setRotation(radians) {
-      this.rotation = typeof radians === 'number' ? radians : 0;
+    setRotation(radians, immediate) {
+      this.rotation = normalizeAngleRad(typeof radians === 'number' ? radians : 0);
       this.direction = {
         x: Math.cos(this.rotation),
         y: Math.sin(this.rotation),
       };
+      if (immediate) {
+        this.visualRotation = this.rotation;
+      }
+    }
+
+    getAngleDeg() {
+      const raw = normalizeAngleDeg((this.rotation * 180) / Math.PI);
+      const snapped = Math.round(raw);
+      return Math.abs(raw - snapped) < 1e-4 ? (snapped % 360) : raw;
+    }
+
+    getDirectionName() {
+      if (typeof this.direction === 'string' && this.direction in DIRECTION_TO_RAD) {
+        return this.direction;
+      }
+      return getEmitterDirectionFromAngleDeg(this.getAngleDeg());
+    }
+
+    rotateBy(deltaDeg, immediate) {
+      if (typeof deltaDeg !== 'number' || !Number.isFinite(deltaDeg)) {
+        return false;
+      }
+      const nextDir = getEmitterDirectionFromAngleDeg(this.getAngleDeg() + deltaDeg);
+      const prevRotation = this.rotation;
+      this.direction = nextDir;
+      this.rotation = DIRECTION_TO_RAD[nextDir];
+      if (immediate) {
+        this.visualRotation = this.rotation;
+      }
+      this.triggerAlignmentPulse();
+      return Math.abs(shortestAngleDeltaRad(prevRotation, this.rotation)) > 1e-6;
+    }
+
+    alignToDirection(direction, immediate) {
+      const key = typeof direction === 'string' ? direction.toUpperCase() : '';
+      if (!(key in DIRECTION_TO_RAD)) {
+        return false;
+      }
+      const targetRad = DIRECTION_TO_RAD[key];
+      const changed = Math.abs(shortestAngleDeltaRad(this.rotation, targetRad)) > 1e-6;
+      this.direction = key;
+      this.rotation = targetRad;
+      if (immediate) {
+        this.visualRotation = this.rotation;
+      }
+      if (changed) {
+        this.triggerAlignmentPulse();
+      }
+      return changed;
+    }
+
+    containsPoint(x, y, padding) {
+      if (typeof x !== 'number' || typeof y !== 'number') return false;
+      const pad = typeof padding === 'number' ? padding : 8;
+      const hitRadius = this.cellSize * 0.36 + pad;
+      const dx = x - this.position.x;
+      const dy = y - this.position.y;
+      return dx * dx + dy * dy <= hitRadius * hitRadius;
+    }
+
+    selectEmitter() {
+      this.isSelected = true;
+      return true;
+    }
+
+    deselectEmitter() {
+      this.isSelected = false;
+      return false;
+    }
+
+    isEmitterSelected() {
+      return Boolean(this.isSelected);
+    }
+
+    triggerAlignmentPulse() {
+      this.alignmentPulse = 1;
     }
 
     getDirectionVector() {
@@ -118,7 +237,75 @@
     }
 
     update(deltaTime) {
+      if (!(typeof deltaTime === 'number' && Number.isFinite(deltaTime) && deltaTime > 0)) {
+        return;
+      }
       this.pulsePhase += deltaTime * 2.6;
+      if (this.isSelected) {
+        this.selectionPulse += deltaTime * 3.5;
+      }
+      if (this.alignmentPulse > 0) {
+        this.alignmentPulse = Math.max(0, this.alignmentPulse - deltaTime * 3.4);
+      }
+
+      const delta = shortestAngleDeltaRad(this.visualRotation, this.rotation);
+      if (Math.abs(delta) <= 0.002) {
+        this.visualRotation = this.rotation;
+      } else {
+        const speedRad = (this.rotationAnimSpeed * Math.PI) / 180;
+        const maxStep = speedRad * deltaTime;
+        if (Math.abs(delta) <= maxStep) {
+          this.visualRotation = this.rotation;
+        } else {
+          this.visualRotation = normalizeAngleRad(
+            this.visualRotation + Math.sign(delta) * maxStep
+          );
+        }
+      }
+    }
+
+    renderDirectionPreview(ctx, guideLength) {
+      if (!ctx || !this.isSelected) return;
+      const cs = this.cellSize || 64;
+      const len = typeof guideLength === 'number' && guideLength > 0 ? guideLength : cs * 2.1;
+      const dir = this.getDirectionVector();
+      const startOffset = cs * 0.32 * 0.95;
+      const startX = this.position.x + dir.x * startOffset;
+      const startY = this.position.y + dir.y * startOffset;
+      const endX = startX + dir.x * len;
+      const endY = startY + dir.y * len;
+
+      ctx.save();
+      const grad = ctx.createLinearGradient(startX, startY, endX, endY);
+      grad.addColorStop(0, 'rgba(34, 211, 238, 0.42)');
+      grad.addColorStop(0.65, 'rgba(56, 189, 248, 0.22)');
+      grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // Predicted trajectory guide chevron along logical alignment
+      const tipX = startX + dir.x * Math.min(len * 0.58, cs * 1.15);
+      const tipY = startY + dir.y * Math.min(len * 0.58, cs * 1.15);
+      ctx.setLineDash([]);
+      ctx.translate(tipX, tipY);
+      ctx.rotate(this.rotation);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-5, -4);
+      ctx.lineTo(1, 0);
+      ctx.lineTo(-5, 4);
+      ctx.stroke();
+
+      ctx.restore();
     }
 
     render(ctx) {
@@ -130,22 +317,61 @@
 
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(this.rotation);
+
+      // Hover or selection turntable ring (unrotated)
+      if (this.isSelected || this.isHovered) {
+        const ringAlpha = this.isSelected
+          ? 0.58 + 0.22 * Math.sin(this.selectionPulse)
+          : 0.34;
+        ctx.strokeStyle = `rgba(34, 211, 238, ${ringAlpha.toFixed(3)})`;
+        ctx.lineWidth = this.isSelected ? 1.85 : 1.25;
+        ctx.beginPath();
+        ctx.arc(0, 0, cs * 0.41, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (this.isSelected) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, cs * 0.47, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      // Subtle optical alignment pulse when rotated
+      if (this.alignmentPulse > 0) {
+        const p = 1 - this.alignmentPulse;
+        const pulseR = radius * (1.1 + p * 0.65);
+        ctx.strokeStyle = `rgba(34, 211, 238, ${(this.alignmentPulse * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.rotate(this.visualRotation);
 
       // Base mounting plate
       ctx.fillStyle = '#0d1526';
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+      ctx.strokeStyle = this.isSelected
+        ? 'rgba(34, 211, 238, 0.85)'
+        : 'rgba(148, 163, 184, 0.32)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Emitter barrel housing pointing along local +X (rotation direction)
+      // Emitter barrel housing pointing along local +X (visualRotation direction)
       const barrelW = radius * 0.95;
       const barrelH = radius * 0.58;
       ctx.fillStyle = '#1b2840';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.strokeStyle = this.isSelected
+        ? 'rgba(34, 211, 238, 0.85)'
+        : 'rgba(56, 189, 248, 0.55)';
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.rect(0, -barrelH * 0.5, barrelW, barrelH);
@@ -175,7 +401,7 @@
       ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
       ctx.fill();
 
-      // Direction indicator chevron (no beam propagation in Phase 3)
+      // Direction indicator chevron
       const tipX = barrelW + radius * 0.42;
       ctx.strokeStyle = this.color;
       ctx.lineWidth = 2;
@@ -187,6 +413,21 @@
       ctx.lineTo(tipX, 0);
       ctx.lineTo(tipX - 6, 5);
       ctx.stroke();
+
+      ctx.restore();
+
+      // Current angle & orientation readout when emitter is selected
+      if (this.isSelected) {
+        ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.95)';
+        ctx.fillText(
+          `${this.getDirectionName()} · ${Math.round(this.getAngleDeg())}°`,
+          0,
+          -cs * 0.49
+        );
+      }
 
       ctx.restore();
     }
@@ -1433,6 +1674,8 @@
   }
 
   const exportsObj = {
+    EMITTER_DIRECTIONS,
+    DIRECTION_TO_RAD,
     LaserEmitter,
     TargetReceiver,
     Bumper,
@@ -1440,6 +1683,9 @@
     PlacementEffect,
     normalizeAngleDeg,
     shortestAngleDelta,
+    normalizeAngleRad,
+    shortestAngleDeltaRad,
+    getEmitterDirectionFromAngleDeg,
     isPointInRotatedBumper,
     validateBumperPlacement,
     resolveDirectionVector,

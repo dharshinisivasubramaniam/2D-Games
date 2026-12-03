@@ -155,7 +155,17 @@
       }
 
       if (ns.LaserEmitter && this.levelConfig.emitter) {
-        this.emitter = new ns.LaserEmitter(this.levelConfig.emitter);
+        const emitterAnimSpeed =
+          (this.config.INTERACTION &&
+            (this.config.INTERACTION.EMITTER_ROTATION_ANIM_SPEED ||
+              this.config.INTERACTION.ROTATION_ANIM_SPEED)) ||
+          540;
+        this.emitter = new ns.LaserEmitter({
+          ...this.levelConfig.emitter,
+          rotationAnimSpeed: emitterAnimSpeed,
+        });
+        this.emitter.isSelected = false;
+        this.emitter.isHovered = false;
         this.emitter.syncScreenPosition(this.board);
       }
 
@@ -272,11 +282,114 @@
       this.retraceLaser();
     }
 
-    setEmitterDirection(direction) {
+    setEmitterDirection(direction, immediate) {
       if (!this.emitter) return false;
-      this.emitter.setDirection(direction);
+      this.emitter.setDirection(direction, immediate);
       this.retraceLaser();
       return true;
+    }
+
+    containsPoint(x, y, padding) {
+      if (!this.emitter || typeof this.emitter.containsPoint !== 'function') {
+        return false;
+      }
+      const pad =
+        typeof padding === 'number'
+          ? padding
+          : ((this.config.INTERACTION && this.config.INTERACTION.EMITTER_HIT_PADDING) || 8);
+      return this.emitter.containsPoint(x, y, pad);
+    }
+
+    selectEmitter() {
+      if (this.isInputLocked() || !this.emitter) return false;
+      this.cancelDrag();
+      this.clearSelection();
+      this.emitter.isSelected = true;
+      return true;
+    }
+
+    deselectEmitter() {
+      if (!this.emitter) return false;
+      const wasSelected = Boolean(this.emitter.isSelected);
+      this.emitter.isSelected = false;
+      return wasSelected;
+    }
+
+    isEmitterSelected() {
+      return Boolean(this.emitter && this.emitter.isSelected);
+    }
+
+    rotateSelectedEmitter(deltaDeg, immediate) {
+      if (
+        this.isInputLocked() ||
+        !this.isEmitterSelected() ||
+        this.dragState.active
+      ) {
+        return false;
+      }
+      if (this.emitter.rotateBy(deltaDeg, immediate)) {
+        this.spawnPlacementEffect(
+          this.emitter.position.x,
+          this.emitter.position.y
+        );
+        this.retraceLaser();
+        return true;
+      }
+      return false;
+    }
+
+    alignSelectedEmitter(direction, immediate) {
+      if (
+        this.isInputLocked() ||
+        !this.isEmitterSelected() ||
+        this.dragState.active
+      ) {
+        return false;
+      }
+      if (this.emitter.alignToDirection(direction, immediate)) {
+        this.spawnPlacementEffect(
+          this.emitter.position.x,
+          this.emitter.position.y
+        );
+        this.retraceLaser();
+        return true;
+      }
+      return false;
+    }
+
+    resolveArrowDirectionName(ax, ay) {
+      if (ax === 0 && ay < 0) return 'UP';
+      if (ax > 0 && ay < 0) return 'UP_RIGHT';
+      if (ax > 0 && ay === 0) return 'RIGHT';
+      if (ax > 0 && ay > 0) return 'DOWN_RIGHT';
+      if (ax === 0 && ay > 0) return 'DOWN';
+      if (ax < 0 && ay > 0) return 'DOWN_LEFT';
+      if (ax < 0 && ay === 0) return 'LEFT';
+      if (ax < 0 && ay < 0) return 'UP_LEFT';
+      return null;
+    }
+
+    getEmitterSummary() {
+      if (!this.emitter) {
+        return {
+          selected: false,
+          direction: 'RIGHT',
+          angleDeg: 0,
+          active: false,
+        };
+      }
+      return {
+        selected: Boolean(this.emitter.isSelected),
+        direction:
+          typeof this.emitter.getDirectionName === 'function'
+            ? this.emitter.getDirectionName()
+            : 'RIGHT',
+        angleDeg:
+          typeof this.emitter.getAngleDeg === 'function'
+            ? this.emitter.getAngleDeg()
+            : 0,
+        active: Boolean(this.emitter.active),
+      };
     }
 
     syncLaserToEmitter() {
@@ -513,6 +626,10 @@
       this.deactivateReceiver();
       this.cancelDrag();
       this.clearSelection();
+      this.deselectEmitter();
+      if (this.emitter) {
+        this.emitter.isHovered = false;
+      }
       if (this.hoveredBumper) {
         this.hoveredBumper.isHovered = false;
         this.hoveredBumper = null;
@@ -625,9 +742,13 @@
       this.completionState.sequenceElapsed = 0;
       this.completionState.screenPresented = false;
 
-      // Stop accepting bumper manipulation immediately
+      // Stop accepting bumper and emitter manipulation immediately
       this.cancelDrag();
       this.clearSelection();
+      this.deselectEmitter();
+      if (this.emitter) {
+        this.emitter.isHovered = false;
+      }
       if (this.hoveredBumper) {
         this.hoveredBumper.isHovered = false;
         this.hoveredBumper = null;
@@ -958,6 +1079,10 @@
         this.clearSelection();
         return true;
       }
+      if (this.isEmitterSelected()) {
+        this.deselectEmitter();
+        return true;
+      }
       return false;
     }
 
@@ -967,6 +1092,10 @@
       if (this.isInputLocked()) {
         this.cancelDrag();
         this.clearSelection();
+        this.deselectEmitter();
+        if (this.emitter) {
+          this.emitter.isHovered = false;
+        }
         if (this.hoveredBumper) {
           this.hoveredBumper.isHovered = false;
           this.hoveredBumper = null;
@@ -996,11 +1125,24 @@
         this.hoveredCell.active = false;
       }
 
-      // Hover state over bumpers when not actively dragging
+      const emitterPad =
+        (this.config.INTERACTION && this.config.INTERACTION.EMITTER_HIT_PADDING) || 8;
+
+      // Hover state over emitter and bumpers when not actively dragging
       if (!this.dragState.active) {
-        const hitBumper = pointer.insideCanvas
-          ? this.findBumperAtPoint(pointer.x, pointer.y)
-          : null;
+        const hitEmitter =
+          pointer.insideCanvas &&
+          this.emitter &&
+          this.emitter.containsPoint(pointer.x, pointer.y, emitterPad);
+
+        if (this.emitter) {
+          this.emitter.isHovered = Boolean(hitEmitter);
+        }
+
+        const hitBumper =
+          !hitEmitter && pointer.insideCanvas
+            ? this.findBumperAtPoint(pointer.x, pointer.y)
+            : null;
 
         if (this.hoveredBumper && this.hoveredBumper !== hitBumper) {
           this.hoveredBumper.isHovered = false;
@@ -1010,7 +1152,9 @@
           hitBumper.isHovered = true;
         }
 
-        if (hitBumper) {
+        if (hitEmitter) {
+          inputManager.setCursor('pointer');
+        } else if (hitBumper) {
           inputManager.setCursor(hitBumper.isMovable() ? 'grab' : 'not-allowed');
         } else {
           inputManager.setCursor('default');
@@ -1019,12 +1163,23 @@
 
       // Start selection / drag on primary mouse press (using exact mousedown coordinates)
       if (pointer.justPressed && pointer.button === 0 && pointer.insideCanvas) {
-        const hitBumper = this.findBumperAtPoint(pointer.pressX, pointer.pressY);
-        if (hitBumper && hitBumper.isMovable()) {
-          this.beginDrag(hitBumper, pointer.pressX, pointer.pressY);
-          inputManager.setCursor('grabbing');
+        const pressedEmitter =
+          this.emitter &&
+          this.emitter.containsPoint(pointer.pressX, pointer.pressY, emitterPad);
+
+        if (pressedEmitter) {
+          // Select emitter without starting drag or selecting any overlapping bumper
+          this.selectEmitter();
+          inputManager.setCursor('pointer');
         } else {
-          this.clearSelection();
+          this.deselectEmitter();
+          const hitBumper = this.findBumperAtPoint(pointer.pressX, pointer.pressY);
+          if (hitBumper && hitBumper.isMovable()) {
+            this.beginDrag(hitBumper, pointer.pressX, pointer.pressY);
+            inputManager.setCursor('grabbing');
+          } else {
+            this.clearSelection();
+          }
         }
       }
 
@@ -1045,6 +1200,48 @@
 
     handleKeyboardInteraction(inputManager) {
       if (!inputManager || this.dragState.active || this.isInputLocked()) return;
+
+      if (this.isEmitterSelected()) {
+        const emitterStep =
+          (this.config.INTERACTION &&
+            (this.config.INTERACTION.EMITTER_ROTATION_STEP_DEG ||
+              this.config.INTERACTION.ROTATION_STEP_DEG)) ||
+          45;
+        if (inputManager.wasKeyJustPressed('KeyQ')) {
+          this.rotateSelectedEmitter(-emitterStep);
+        }
+        if (inputManager.wasKeyJustPressed('KeyE')) {
+          this.rotateSelectedEmitter(emitterStep);
+        }
+
+        const anyArrowJustPressed =
+          inputManager.wasKeyJustPressed('ArrowUp') ||
+          inputManager.wasKeyJustPressed('ArrowDown') ||
+          inputManager.wasKeyJustPressed('ArrowLeft') ||
+          inputManager.wasKeyJustPressed('ArrowRight');
+        if (anyArrowJustPressed) {
+          const up =
+            inputManager.isKeyDown('ArrowUp') ||
+            inputManager.wasKeyJustPressed('ArrowUp');
+          const down =
+            inputManager.isKeyDown('ArrowDown') ||
+            inputManager.wasKeyJustPressed('ArrowDown');
+          const left =
+            inputManager.isKeyDown('ArrowLeft') ||
+            inputManager.wasKeyJustPressed('ArrowLeft');
+          const right =
+            inputManager.isKeyDown('ArrowRight') ||
+            inputManager.wasKeyJustPressed('ArrowRight');
+          const ax = (right ? 1 : 0) - (left ? 1 : 0);
+          const ay = (down ? 1 : 0) - (up ? 1 : 0);
+          if (ax !== 0 || ay !== 0) {
+            const targetDir = this.resolveArrowDirectionName(ax, ay);
+            if (targetDir) {
+              this.alignSelectedEmitter(targetDir);
+            }
+          }
+        }
+      }
 
       if (this.selectedBumper && inputManager.wasKeyJustPressed('KeyR')) {
         const step =
@@ -1166,6 +1363,17 @@
         ctx.restore();
       }
 
+      // Subtle emitter directional alignment preview when selected
+      if (
+        this.emitter &&
+        this.emitter.isSelected &&
+        !this.isInputLocked() &&
+        typeof this.emitter.renderDirectionPreview === 'function'
+      ) {
+        const previewLen = this.board ? this.board.cellSize * 2.1 : 130;
+        this.emitter.renderDirectionPreview(ctx, previewLen);
+      }
+
       for (let i = 0; i < this.effects.length; i++) {
         const effect = this.effects[i];
         if (effect && typeof effect.render === 'function') {
@@ -1271,6 +1479,10 @@
     destroyGameplay() {
       this.cancelDrag();
       this.clearSelection();
+      this.deselectEmitter();
+      if (this.emitter) {
+        this.emitter.isHovered = false;
+      }
       if (this.hoveredBumper) {
         this.hoveredBumper.isHovered = false;
         this.hoveredBumper = null;
