@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <script src="js/config.js" defer></script>
   <script src="js/storage.js" defer></script>
+  <script src="js/audio.js" defer></script>
   <script src="js/input.js" defer></script>
   <script src="js/board.js" defer></script>
   <script src="js/entities.js" defer></script>
@@ -256,7 +257,7 @@
 
       <!-- Settings Modal -->
       <section id="settings-modal" class="screen-overlay screen-overlay--modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
-        <div class="modal-card">
+        <div class="modal-card modal-card--settings">
           <div class="modal-header">
             <div>
               <p class="modal-eyebrow">SYSTEM CONFIGURATION</p>
@@ -287,13 +288,57 @@
               <input id="toggle-ambient" class="toggle-input" type="checkbox" checked />
             </label>
 
+            <div class="settings-section-header">AUDIO CONFIGURATION</div>
+
             <label class="setting-row" for="toggle-audio">
               <span class="setting-info">
                 <span class="setting-name">Laboratory Acoustics</span>
-                <span class="setting-hint">Reserve audio bus for chamber effects (Phase 2+)</span>
+                <span class="setting-hint">Enable synthesized sound effects and vacuum acoustics</span>
               </span>
               <input id="toggle-audio" class="toggle-input" type="checkbox" checked />
             </label>
+
+            <label class="setting-row" for="toggle-mute">
+              <span class="setting-info">
+                <span class="setting-name">Mute All Audio</span>
+                <span class="setting-hint">Silence output immediately without altering volume levels</span>
+              </span>
+              <input id="toggle-mute" class="toggle-input toggle-input--warn" type="checkbox" />
+            </label>
+
+            <label class="setting-row" for="toggle-ambient-audio">
+              <span class="setting-info">
+                <span class="setting-name">Ambient Laboratory Hum</span>
+                <span class="setting-hint">Subtle low-frequency vacuum chamber drone during play</span>
+              </span>
+              <input id="toggle-ambient-audio" class="toggle-input" type="checkbox" checked />
+            </label>
+
+            <div class="settings-sliders-grid">
+              <div class="setting-row setting-row--slider">
+                <div class="setting-slider-head">
+                  <label class="setting-name" for="slider-master-volume">Master</label>
+                  <span id="val-master-volume" class="setting-slider-val">75%</span>
+                </div>
+                <input id="slider-master-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="75" aria-label="Master Volume" />
+              </div>
+
+              <div class="setting-row setting-row--slider">
+                <div class="setting-slider-head">
+                  <label class="setting-name" for="slider-music-volume">Ambience</label>
+                  <span id="val-music-volume" class="setting-slider-val">45%</span>
+                </div>
+                <input id="slider-music-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="45" aria-label="Music and Ambience Volume" />
+              </div>
+
+              <div class="setting-row setting-row--slider">
+                <div class="setting-slider-head">
+                  <label class="setting-name" for="slider-sfx-volume">Effects</label>
+                  <span id="val-sfx-volume" class="setting-slider-val">80%</span>
+                </div>
+                <input id="slider-sfx-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="80" aria-label="Sound Effects Volume" />
+              </div>
+            </div>
           </div>
 
           <div class="modal-footer modal-footer--split">

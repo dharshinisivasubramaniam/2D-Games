@@ -7,7 +7,15 @@
   'use strict';
 
   class GameEngine {
-    constructor(canvas, config, inputManager, gameplayScene, progressManager) {
+    constructor(
+      canvas,
+      config,
+      inputManager,
+      gameplayScene,
+      progressManager,
+      settingsManager,
+      audioManager
+    ) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.config = config;
@@ -18,10 +26,24 @@
       this.progressManager =
         progressManager ||
         (ns.ProgressManager ? new ns.ProgressManager(config) : null);
+      this.settingsManager =
+        settingsManager ||
+        (ns.SettingsManager ? new ns.SettingsManager(config) : null);
+      this.audio =
+        audioManager ||
+        (ns.AudioManager ? new ns.AudioManager(config) : null);
 
       this.state = config.createInitialState();
       this.hydrateProgressState(true);
+      this.hydrateSettingsState();
       this.validScreens = new Set(Object.values(config.SCREENS));
+
+      if (this.scene && typeof this.scene.setAudioManager === 'function') {
+        this.scene.setAudioManager(this.audio);
+      }
+      if (this.audio && typeof this.audio.applySettings === 'function') {
+        this.audio.applySettings(this.state.settings);
+      }
 
       this.particles = this.createAmbientParticles();
       this.tubeNodes = this.createTubeNodeDefinitions();
@@ -67,6 +89,9 @@
         this.input.attach();
         this.input.setEscapeHandler(() => this.handleEscapeKey());
       }
+      if (this.audio && typeof this.audio.attachUnlockListeners === 'function') {
+        this.audio.attachUnlockListeners(window);
+      }
 
       this.notifyStateChange();
       this.startLoop();
@@ -80,9 +105,31 @@
       if (this.input) {
         this.input.destroy();
       }
+      if (this.audio && typeof this.audio.destroy === 'function') {
+        this.audio.destroy();
+      }
       if (this.scene) {
         this.scene.destroyGameplay();
       }
+    }
+
+    hydrateSettingsState() {
+      if (!this.settingsManager) return;
+      const saved = this.settingsManager.getSettings();
+      this.state.settings = {
+        ...this.state.settings,
+        ...saved,
+      };
+    }
+
+    playUiSound(type) {
+      if (this.audio && typeof this.audio.unlock === 'function') {
+        this.audio.unlock();
+      }
+      if (this.audio && typeof this.audio.playSound === 'function') {
+        return this.audio.playSound(type || 'ui_click');
+      }
+      return false;
     }
 
     getState() {
@@ -192,6 +239,9 @@
             }
             this.scene.destroyGameplay();
           }
+          if (this.audio && typeof this.audio.stopSceneAudio === 'function') {
+            this.audio.stopSceneAudio();
+          }
           break;
         }
 
@@ -205,6 +255,17 @@
           if (this.scene && typeof this.scene.setGameplayActive === 'function') {
             this.scene.setGameplayActive(!this.state.isSettingsOpen);
           }
+          if (this.audio) {
+            this.audio.setPaused(Boolean(this.state.isSettingsOpen));
+            if (typeof this.audio.startAmbient === 'function') {
+              this.audio.startAmbient();
+            }
+            if (previousScreen === SCREENS.PAUSED) {
+              this.audio.playSound('resume');
+            } else {
+              this.audio.playSound('laser_activate');
+            }
+          }
           this.syncGameplayTelemetry(true);
           break;
         }
@@ -214,6 +275,9 @@
           this.state.isSettingsOpen = false;
           if (this.scene && typeof this.scene.setGameplayActive === 'function') {
             this.scene.setGameplayActive(false);
+          }
+          if (this.audio) {
+            this.audio.setPaused(true);
           }
           this.syncGameplayTelemetry(true);
           if (this.scene) {
@@ -232,6 +296,10 @@
             }
             this.scene.cancelDrag();
           }
+          if (this.audio) {
+            this.audio.setPaused(true);
+            this.audio.playSound('pause');
+          }
           if (this.input) {
             this.input.setCursor('default');
           }
@@ -242,6 +310,9 @@
           this.state.isSettingsOpen = false;
           if (this.scene && typeof this.scene.setGameplayActive === 'function') {
             this.scene.setGameplayActive(false);
+          }
+          if (this.audio) {
+            this.audio.setPaused(true);
           }
           this.syncGameplayTelemetry(true);
           if (this.scene) {
@@ -300,6 +371,13 @@
       }
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
         this.syncGameplayTelemetry(true);
+        if (this.audio) {
+          this.audio.setPaused(false);
+          if (typeof this.audio.startAmbient === 'function') {
+            this.audio.startAmbient();
+          }
+          this.audio.playSound('laser_activate');
+        }
         this.notifyStateChange();
       } else {
         this.syncGameplayTelemetry(true);
@@ -328,6 +406,13 @@
       }
       if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
         this.syncGameplayTelemetry(true);
+        if (this.audio) {
+          this.audio.setPaused(false);
+          if (typeof this.audio.startAmbient === 'function') {
+            this.audio.startAmbient();
+          }
+          this.audio.playSound('laser_activate');
+        }
         this.notifyStateChange();
       } else {
         this.syncGameplayTelemetry(true);
@@ -573,6 +658,13 @@
             !next
         );
       }
+      if (this.audio) {
+        this.audio.setPaused(
+          this.state.currentScreen !== this.config.SCREENS.GAMEPLAY ||
+            this.state.isPaused ||
+            next
+        );
+      }
       if (next && this.scene) {
         this.scene.cancelDrag();
       }
@@ -587,7 +679,20 @@
       if (!(key in this.state.settings)) {
         return;
       }
-      this.state.settings[key] = Boolean(value);
+      if (key === 'masterVolume' || key === 'musicVolume' || key === 'effectsVolume') {
+        const num = Number(value);
+        if (!Number.isFinite(num)) return;
+        this.state.settings[key] = Math.max(0, Math.min(1, Number(num.toFixed(3))));
+      } else {
+        this.state.settings[key] = Boolean(value);
+      }
+      if (this.settingsManager) {
+        const persisted = this.settingsManager.saveSettings(this.state.settings);
+        this.state.settings = { ...persisted };
+      }
+      if (this.audio && typeof this.audio.applySettings === 'function') {
+        this.audio.applySettings(this.state.settings);
+      }
       this.notifyStateChange();
     }
 

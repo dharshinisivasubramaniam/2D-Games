@@ -10,6 +10,8 @@
     const {
       CONFIG,
       ProgressManager,
+      SettingsManager,
+      AudioManager,
       InputManager,
       GameplayScene,
       GameEngine,
@@ -32,6 +34,8 @@
     }
 
     const progressManager = ProgressManager ? new ProgressManager(CONFIG) : null;
+    const settingsManager = SettingsManager ? new SettingsManager(CONFIG) : null;
+    const audioManager = AudioManager ? new AudioManager(CONFIG) : null;
     const inputManager = new InputManager(canvas, CONFIG);
     const gameplayScene = new GameplayScene(CONFIG);
     const engine = new GameEngine(
@@ -39,24 +43,52 @@
       CONFIG,
       inputManager,
       gameplayScene,
-      progressManager
+      progressManager,
+      settingsManager,
+      audioManager
     );
 
     const ui = new UIController(CONFIG, {
-      onPlay: () => engine.startGame(),
-      onSelectLevel: (levelId) => engine.selectLevel(levelId),
-      onTogglePause: () => engine.togglePause(),
-      onReturnToMenu: () => engine.returnToMenu(),
+      onPlay: () => {
+        engine.playUiSound('ui_click');
+        engine.startGame();
+      },
+      onSelectLevel: (levelId) => {
+        engine.playUiSound('menu_nav');
+        engine.selectLevel(levelId);
+      },
+      onTogglePause: () => {
+        engine.playUiSound('ui_click');
+        engine.togglePause();
+      },
+      onReturnToMenu: () => {
+        engine.playUiSound('menu_nav');
+        engine.returnToMenu();
+      },
       onNextLevel: () => {
+        engine.playUiSound('ui_click');
         if (!engine.goToNextLevel()) {
           engine.returnToMenu();
         }
       },
-      onRetryLevel: () => engine.retryLevel(),
-      onSettingsVisibilityChange: (isOpen) => engine.setSettingsOpen(isOpen),
+      onRetryLevel: () => {
+        engine.playUiSound('ui_click');
+        engine.retryLevel();
+      },
+      onSettingsVisibilityChange: (isOpen) => {
+        engine.playUiSound('ui_click');
+        engine.setSettingsOpen(isOpen);
+      },
       onSettingChange: (key, value) => engine.updateSetting(key, value),
-      onResetConfirmChange: (isOpen) => engine.setResetConfirmOpen(isOpen),
-      onConfirmResetProgress: () => engine.resetSavedProgress(),
+      onResetConfirmChange: (isOpen) => {
+        engine.playUiSound('ui_click');
+        engine.setResetConfirmOpen(isOpen);
+      },
+      onConfirmResetProgress: () => {
+        engine.playUiSound('menu_nav');
+        engine.resetSavedProgress();
+      },
+      onUiSound: (type) => engine.playUiSound(type),
     });
 
     engine.init((nextState) => {
@@ -64,6 +96,8 @@
     });
 
     namespace.progress = progressManager;
+    namespace.settings = settingsManager;
+    namespace.audio = audioManager;
     namespace.input = inputManager;
     namespace.scene = gameplayScene;
     namespace.engine = engine;

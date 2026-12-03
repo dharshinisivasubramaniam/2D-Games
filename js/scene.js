@@ -83,8 +83,12 @@
       this.colliders = [];
       this.effects = [];
       this.effectsManager = ns.EffectsManager ? new ns.EffectsManager(config) : null;
+      this.audioManager = null;
       this.nozzleParticleCooldown = 0;
       this.suppressInitialReflectionFx = false;
+      this.wasLaserActive = false;
+      this.hadAnyExposedAnode = false;
+      this.lastAudioThermalStatus = 'NORMAL';
       this.successParticles = [];
       this.screenGlowAlpha = 0;
       this.onCompletionSequenceFinished = null;
@@ -264,6 +268,9 @@
       this.resetThermalState();
       this.isInitialized = true;
       this.suppressInitialReflectionFx = true;
+      this.wasLaserActive = false;
+      this.hadAnyExposedAnode = false;
+      this.lastAudioThermalStatus = 'NORMAL';
 
       this.initializeLaser();
     }
@@ -328,11 +335,26 @@
       return this.emitter.containsPoint(x, y, pad);
     }
 
+    setAudioManager(audioManager) {
+      this.audioManager = audioManager || null;
+    }
+
+    playSound(type, opts) {
+      if (this.audioManager && typeof this.audioManager.playSound === 'function') {
+        return this.audioManager.playSound(type, opts);
+      }
+      return false;
+    }
+
     selectEmitter() {
       if (this.isInputLocked() || !this.emitter) return false;
+      const alreadySelected = Boolean(this.emitter.isSelected);
       this.cancelDrag();
       this.clearSelection();
       this.emitter.isSelected = true;
+      if (!alreadySelected) {
+        this.playSound('emitter_select');
+      }
       return true;
     }
 
@@ -361,6 +383,7 @@
         if (this.effectsManager) {
           this.effectsManager.spawnEmitterFlash(nozzle.x, nozzle.y, dir);
         }
+        this.playSound('emitter_rotate', { angleDeg: this.emitter.getAngleDeg() });
         this.spawnPlacementEffect(
           this.emitter.position.x,
           this.emitter.position.y
@@ -385,6 +408,7 @@
         if (this.effectsManager) {
           this.effectsManager.spawnEmitterFlash(nozzle.x, nozzle.y, dir);
         }
+        this.playSound('emitter_rotate', { angleDeg: this.emitter.getAngleDeg() });
         this.spawnPlacementEffect(
           this.emitter.position.x,
           this.emitter.position.y
@@ -447,17 +471,29 @@
       this.syncLaserToEmitter();
       this.laser.trace(this.bumpers, this.boardBounds);
       this.lastGeometrySignature = this.computeGeometrySignature();
+      const wasSuppressed = this.suppressInitialReflectionFx;
+      let spawnedReflections = 0;
+
       if (this.effectsManager) {
-        if (this.suppressInitialReflectionFx) {
+        if (wasSuppressed) {
           // Record initial reflection vertices without spawning initial spark bursts
           this.effectsManager.syncReflections(this.laser.segments, true, true);
-          this.suppressInitialReflectionFx = false;
         } else {
-          this.effectsManager.syncReflections(this.laser.segments, false, false);
+          spawnedReflections = this.effectsManager.syncReflections(this.laser.segments, false, false);
         }
-      } else {
-        this.suppressInitialReflectionFx = false;
       }
+
+      if (!wasSuppressed) {
+        if (!this.wasLaserActive && this.laser.active) {
+          this.playSound('laser_activate');
+        }
+        if (spawnedReflections > 0) {
+          this.playSound('laser_reflection');
+        }
+      }
+      this.wasLaserActive = Boolean(this.laser.active);
+      this.suppressInitialReflectionFx = false;
+
       this.updateReceiverState();
       this.updateAnodeExposure();
     }
@@ -512,14 +548,21 @@
 
     updateReceiverState() {
       if (!this.receiver) return false;
+      const wasConnected = Boolean(this.receiver.isConnected);
       const intersection = this.checkReceiverIntersection();
       if (intersection) {
         const entry = this.validateReceiverEntry(intersection);
         if (entry && entry.valid) {
           this.activateReceiver(intersection);
+          if (!wasConnected && this.isInitialized) {
+            this.playSound('receiver_activate');
+          }
           return true;
         }
         this.deactivateReceiver();
+        if (wasConnected && this.isInitialized) {
+          this.playSound('laser_disconnect');
+        }
         if (typeof this.receiver.setRejectedState === 'function') {
           this.receiver.setRejectedState(true, entry ? entry.reason : 'INVALID_DIRECTION');
         }
@@ -528,6 +571,9 @@
 
       // Check outer housing graze for visual rejected-entry feedback only
       this.deactivateReceiver();
+      if (wasConnected && this.isInitialized) {
+        this.playSound('laser_disconnect');
+      }
       let housingHit = false;
       if (this.laser && Array.isArray(this.laser.segments) && this.receiver.position) {
         const ns = global.LaserViaduct || {};
@@ -618,6 +664,7 @@
         this.thermalState.overheated ||
         this.completionState.levelCompleted;
 
+      let anyExposed = false;
       for (let i = 0; i < this.anodes.length; i++) {
         const anode = this.anodes[i];
         if (!anode) continue;
@@ -626,8 +673,17 @@
           continue;
         }
         const hit = checkHit(this.laser.segments, anode);
-        anode.setHeatExposure(hit ? hit.exposure : 0);
+        const exp = hit ? hit.exposure : 0;
+        if (exp > 0) {
+          anyExposed = true;
+        }
+        anode.setHeatExposure(exp);
       }
+
+      if (anyExposed && !this.hadAnyExposedAnode && this.isInitialized && !this.suppressInitialReflectionFx) {
+        this.playSound('anode_heating');
+      }
+      this.hadAnyExposedAnode = anyExposed;
     }
 
     updateThermalState(deltaTime) {
@@ -682,10 +738,20 @@
         }
       }
 
+      const prevStatus = this.lastAudioThermalStatus || 'NORMAL';
       this.thermalState.temperature = peakTemp;
       this.thermalState.maxTemperature = peakMax;
       this.thermalState.progress = peakProgress;
       this.thermalState.status = worstStatus;
+      this.lastAudioThermalStatus = worstStatus;
+
+      if (worstStatus !== prevStatus && (rank[worstStatus] || 0) > (rank[prevStatus] || 0)) {
+        if (worstStatus === 'WARNING') {
+          this.playSound('anode_warning');
+        } else if (worstStatus === 'CRITICAL') {
+          this.playSound('anode_critical');
+        }
+      }
 
       if (overheatedAnode && !this.thermalState.failureTriggered) {
         this.triggerThermalFailure(overheatedAnode);
@@ -743,6 +809,7 @@
       if (typeof this.onThermalFailure === 'function') {
         this.onThermalFailure(this.getThermalSummary());
       }
+      this.playSound('overheat_failure');
       return true;
     }
 
@@ -777,6 +844,8 @@
       this.thermalState.maxTemperature = maxTemp;
       this.thermalState.status = 'NORMAL';
       this.thermalState.progress = 0;
+      this.hadAnyExposedAnode = false;
+      this.lastAudioThermalStatus = 'NORMAL';
     }
 
     getThermalSummary() {
@@ -874,6 +943,7 @@
         this.receiver.spawnSuccessBurst();
       }
       this.spawnSuccessEffects();
+      this.playSound('level_complete');
 
       return true;
     }
@@ -1045,13 +1115,17 @@
 
     selectBumper(bumper) {
       if (this.isInputLocked()) return false;
+      const isNewSelection = this.selectedBumper !== bumper;
       this.deselectEmitter();
       if (this.selectedBumper && this.selectedBumper !== bumper) {
         this.selectedBumper.isSelected = false;
       }
       if (bumper) {
-        if (this.selectedBumper !== bumper) {
+        if (isNewSelection) {
           this.clearBumperFeedback();
+          if (bumper.isMovable() && !(typeof bumper.isLocked === 'function' && bumper.isLocked())) {
+            this.playSound('bumper_select');
+          }
         }
         bumper.isSelected = true;
         this.selectedBumper = bumper;
@@ -1118,6 +1192,7 @@
           result.reason,
           `${label} ${result.reason.replace(/_/g, ' ')} // RESTORED`
         );
+        this.playSound('bumper_invalid');
         return { valid: false, moved: false, reason: result.reason };
       }
 
@@ -1132,6 +1207,7 @@
       this.scoreState.successfulMoves += 1;
       this.scoreState.currentScore = this.calculateScore(false);
       this.clearBumperFeedback();
+      this.playSound('bumper_rotate');
       this.spawnPlacementEffect(bumper.position.x, bumper.position.y);
       this.retraceLaser();
       return { valid: true, moved: true, reason: 'VALID' };
@@ -1224,6 +1300,7 @@
           reason,
           `${bumper.id || 'BUMPER'} ${reason.replace(/_/g, ' ')} // RESTORED`
         );
+        this.playSound('bumper_invalid');
       }
 
       bumper.isDragSource = false;
@@ -1262,12 +1339,14 @@
           'LOCKED',
           `${this.selectedBumper.id || 'BUMPER'} LOCKED // ROTATION DISABLED`
         );
+        this.playSound('bumper_invalid');
         return false;
       }
       if (this.selectedBumper.rotateBy(deltaDeg, immediate)) {
         this.scoreState.successfulRotations += 1;
         this.scoreState.currentScore = this.calculateScore(false);
         this.clearBumperFeedback();
+        this.playSound('bumper_rotate');
         this.spawnPlacementEffect(
           this.selectedBumper.position.x,
           this.selectedBumper.position.y
@@ -1584,6 +1663,7 @@
                 'LOCKED',
                 `${hitBumper.id || 'BUMPER'} LOCKED // FIXED MOUNT`
               );
+              this.playSound('bumper_invalid');
               inputManager.setCursor('not-allowed');
             }
           } else {

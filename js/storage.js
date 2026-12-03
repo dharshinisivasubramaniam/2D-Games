@@ -7,7 +7,14 @@
   'use strict';
 
   const DEFAULT_STORAGE_KEY = 'laser_viaduct_progress_v1';
+  const DEFAULT_SETTINGS_KEY = 'laser_viaduct_settings_v1';
   const SAVE_VERSION = 1;
+
+  function clampUnit(val, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(1, Number(n.toFixed(3))));
+  }
 
   function resolveStorage(customStorage) {
     if (customStorage && typeof customStorage.getItem === 'function' && typeof customStorage.setItem === 'function') {
@@ -377,12 +384,135 @@
     }
   }
 
+  class SettingsManager {
+    constructor(config, storage) {
+      this.config = config || {};
+      const storageCfg = this.config.STORAGE || {};
+      this.storageKey = storageCfg.SETTINGS_KEY || DEFAULT_SETTINGS_KEY;
+      this.storage = resolveStorage(storage);
+      this.lastSerialized = null;
+      this.settings = this.createDefaultSettings();
+      this.loadSettings();
+    }
+
+    createDefaultSettings() {
+      const audioCfg = this.config.AUDIO || {};
+      return {
+        showGrid: true,
+        ambientEffects: true,
+        audioEnabled: audioCfg.ENABLED !== undefined ? Boolean(audioCfg.ENABLED) : true,
+        masterVolume: clampUnit(
+          audioCfg.DEFAULT_MASTER_VOLUME,
+          0.75
+        ),
+        musicVolume: clampUnit(
+          audioCfg.DEFAULT_MUSIC_VOLUME,
+          0.45
+        ),
+        effectsVolume: clampUnit(
+          audioCfg.DEFAULT_EFFECTS_VOLUME,
+          0.8
+        ),
+        ambientAudio: audioCfg.DEFAULT_AMBIENT_ENABLED !== undefined
+          ? Boolean(audioCfg.DEFAULT_AMBIENT_ENABLED)
+          : true,
+        muted: Boolean(audioCfg.DEFAULT_MUTED),
+      };
+    }
+
+    sanitizeSettings(raw) {
+      const defaults = this.createDefaultSettings();
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return defaults;
+      }
+      return {
+        showGrid: raw.showGrid !== undefined ? Boolean(raw.showGrid) : defaults.showGrid,
+        ambientEffects:
+          raw.ambientEffects !== undefined ? Boolean(raw.ambientEffects) : defaults.ambientEffects,
+        audioEnabled:
+          raw.audioEnabled !== undefined ? Boolean(raw.audioEnabled) : defaults.audioEnabled,
+        masterVolume: clampUnit(raw.masterVolume, defaults.masterVolume),
+        musicVolume: clampUnit(raw.musicVolume, defaults.musicVolume),
+        effectsVolume: clampUnit(raw.effectsVolume, defaults.effectsVolume),
+        ambientAudio:
+          raw.ambientAudio !== undefined ? Boolean(raw.ambientAudio) : defaults.ambientAudio,
+        muted: raw.muted !== undefined ? Boolean(raw.muted) : defaults.muted,
+      };
+    }
+
+    loadSettings() {
+      const defaults = this.createDefaultSettings();
+      if (!this.storage) {
+        this.settings = defaults;
+        this.lastSerialized = null;
+        return { ...this.settings };
+      }
+
+      let rawString = null;
+      try {
+        rawString = this.storage.getItem(this.storageKey);
+      } catch (_) {
+        this.settings = defaults;
+        return { ...this.settings };
+      }
+
+      if (!rawString || typeof rawString !== 'string') {
+        this.settings = defaults;
+        return { ...this.settings };
+      }
+
+      try {
+        const parsed = JSON.parse(rawString);
+        this.settings = this.sanitizeSettings(parsed);
+        const norm = JSON.stringify(this.settings);
+        this.lastSerialized = norm;
+        if (norm !== rawString) {
+          this.writeSerialized(norm);
+        }
+      } catch (_) {
+        this.settings = defaults;
+        this.lastSerialized = null;
+      }
+
+      return { ...this.settings };
+    }
+
+    writeSerialized(serialized) {
+      if (!this.storage || serialized === this.lastSerialized) return false;
+      try {
+        this.storage.setItem(this.storageKey, serialized);
+        this.lastSerialized = serialized;
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    saveSettings(nextSettings) {
+      this.settings = this.sanitizeSettings(nextSettings !== undefined ? nextSettings : this.settings);
+      const serialized = JSON.stringify(this.settings);
+      this.writeSerialized(serialized);
+      return { ...this.settings };
+    }
+
+    getSettings() {
+      return { ...this.settings };
+    }
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { ProgressManager, DEFAULT_STORAGE_KEY, SAVE_VERSION };
+    module.exports = {
+      ProgressManager,
+      SettingsManager,
+      DEFAULT_STORAGE_KEY,
+      DEFAULT_SETTINGS_KEY,
+      SAVE_VERSION,
+    };
   }
 
   if (global) {
     global.LaserViaduct = global.LaserViaduct || {};
     global.LaserViaduct.ProgressManager = ProgressManager;
+    global.LaserViaduct.SettingsManager = SettingsManager;
   }
 })(typeof window !== 'undefined' ? window : globalThis);

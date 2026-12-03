@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 12: Dynamic laser beam effects, particles, and visual feedback.
+ * Phase 13: Immersive audio system, ambient lab soundscape, and sound effects.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.12.0',
-    PHASE_LABEL: 'PHASE 12 — DYNAMIC LASER BEAM EFFECTS & VISUAL FEEDBACK',
+    VERSION: '0.13.0',
+    PHASE_LABEL: 'PHASE 13 — IMMERSIVE AUDIO SYSTEM & SOUND EFFECTS',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -74,7 +74,22 @@
 
     STORAGE: Object.freeze({
       PROGRESS_KEY: 'laser_viaduct_progress_v1',
+      SETTINGS_KEY: 'laser_viaduct_settings_v1',
       SAVE_VERSION: 1,
+    }),
+
+    AUDIO: Object.freeze({
+      ENABLED: true,
+      DEFAULT_MASTER_VOLUME: 0.75,
+      DEFAULT_MUSIC_VOLUME: 0.45,
+      DEFAULT_EFFECTS_VOLUME: 0.8,
+      DEFAULT_AMBIENT_VOLUME: 0.35,
+      DEFAULT_MUTED: false,
+      DEFAULT_AMBIENT_ENABLED: true,
+      SFX_COOLDOWN_MS: 65,
+      AMBIENT_FADE_DURATION: 0.45,
+      TRANSITION_DURATION: 0.18,
+      MAX_CONCURRENT_SFX: 10,
     }),
 
     THERMAL: Object.freeze({
@@ -346,6 +361,11 @@
           showGrid: true,
           ambientEffects: true,
           audioEnabled: true,
+          masterVolume: 0.75,
+          musicVolume: 0.45,
+          effectsVolume: 0.8,
+          ambientAudio: true,
+          muted: false,
         },
       };
     },

@@ -97,6 +97,14 @@
         toggleGrid: document.getElementById('toggle-grid'),
         toggleAmbient: document.getElementById('toggle-ambient'),
         toggleAudio: document.getElementById('toggle-audio'),
+        toggleMute: document.getElementById('toggle-mute'),
+        toggleAmbientAudio: document.getElementById('toggle-ambient-audio'),
+        sliderMasterVolume: document.getElementById('slider-master-volume'),
+        valMasterVolume: document.getElementById('val-master-volume'),
+        sliderMusicVolume: document.getElementById('slider-music-volume'),
+        valMusicVolume: document.getElementById('val-music-volume'),
+        sliderSfxVolume: document.getElementById('slider-sfx-volume'),
+        valSfxVolume: document.getElementById('val-sfx-volume'),
       };
     }
 
@@ -206,16 +214,51 @@
       }
 
       el.toggleGrid.addEventListener('change', (event) => {
+        if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
         this.handlers.onSettingChange('showGrid', event.target.checked);
       });
 
       el.toggleAmbient.addEventListener('change', (event) => {
+        if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
         this.handlers.onSettingChange('ambientEffects', event.target.checked);
       });
 
       el.toggleAudio.addEventListener('change', (event) => {
         this.handlers.onSettingChange('audioEnabled', event.target.checked);
+        if (event.target.checked && this.handlers.onUiSound) {
+          this.handlers.onUiSound('ui_click');
+        }
       });
+
+      if (el.toggleMute) {
+        el.toggleMute.addEventListener('change', (event) => {
+          this.handlers.onSettingChange('muted', event.target.checked);
+          if (!event.target.checked && this.handlers.onUiSound) {
+            this.handlers.onUiSound('ui_click');
+          }
+        });
+      }
+
+      if (el.toggleAmbientAudio) {
+        el.toggleAmbientAudio.addEventListener('change', (event) => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          this.handlers.onSettingChange('ambientAudio', event.target.checked);
+        });
+      }
+
+      const bindVolumeSlider = (sliderEl, settingKey) => {
+        if (!sliderEl) return;
+        const onSlide = (event) => {
+          const val = Math.max(0, Math.min(1, Number(event.target.value) / 100));
+          this.handlers.onSettingChange(settingKey, val);
+        };
+        sliderEl.addEventListener('input', onSlide);
+        sliderEl.addEventListener('change', onSlide);
+      };
+
+      bindVolumeSlider(el.sliderMasterVolume, 'masterVolume');
+      bindVolumeSlider(el.sliderMusicVolume, 'musicVolume');
+      bindVolumeSlider(el.sliderSfxVolume, 'effectsVolume');
     }
 
     setFooterMetadata() {
@@ -584,6 +627,23 @@
       this.elements.toggleGrid.checked = state.settings.showGrid;
       this.elements.toggleAmbient.checked = state.settings.ambientEffects;
       this.elements.toggleAudio.checked = state.settings.audioEnabled;
+      if (this.elements.toggleMute) {
+        this.elements.toggleMute.checked = Boolean(state.settings.muted);
+      }
+      if (this.elements.toggleAmbientAudio) {
+        this.elements.toggleAmbientAudio.checked =
+          state.settings.ambientAudio !== undefined ? Boolean(state.settings.ambientAudio) : true;
+      }
+
+      const syncSlider = (sliderEl, valEl, raw, fallback) => {
+        const unit = typeof raw === 'number' && Number.isFinite(raw) ? raw : fallback;
+        const pct = Math.max(0, Math.min(100, Math.round(unit * 100)));
+        if (sliderEl) sliderEl.value = String(pct);
+        if (valEl) valEl.textContent = `${pct}%`;
+      };
+      syncSlider(this.elements.sliderMasterVolume, this.elements.valMasterVolume, state.settings.masterVolume, 0.75);
+      syncSlider(this.elements.sliderMusicVolume, this.elements.valMusicVolume, state.settings.musicVolume, 0.45);
+      syncSlider(this.elements.sliderSfxVolume, this.elements.valSfxVolume, state.settings.effectsVolume, 0.8);
     }
   }
 
