@@ -924,7 +924,7 @@
       ctx.arc(0, 0, apertureR * 1.15, 0, Math.PI * 2);
       ctx.fill();
 
-      // Optical aperture boundary ring
+      // Optical aperture boundary ring + precision rotating collimator ticks when active
       ctx.strokeStyle =
         act > 0.05
           ? `rgba(34, 211, 238, ${(0.45 + act * 0.55).toFixed(3)})`
@@ -933,6 +933,22 @@
       ctx.beginPath();
       ctx.arc(0, 0, apertureR * 0.72, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (act > 0.08) {
+        const tickCount = 6;
+        const baseSpin = this.pulsePhase * 0.35;
+        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.35 + act * 0.45).toFixed(3)})`;
+        ctx.lineWidth = 1.25;
+        for (let t = 0; t < tickCount; t++) {
+          const ang = baseSpin + (Math.PI * 2 * t) / tickCount;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          ctx.beginPath();
+          ctx.moveTo(ca * (apertureR * 0.76), sa * (apertureR * 0.76));
+          ctx.lineTo(ca * (apertureR * 0.96), sa * (apertureR * 0.96));
+          ctx.stroke();
+        }
+      }
 
       // Inner crystal core
       ctx.fillStyle = act > 0.05 ? '#22d3ee' : '#334155';
@@ -1425,8 +1441,18 @@
         : 'rgba(34, 211, 238, 0.14)';
       ctx.fillRect(-halfW - 1, -halfH - 2, this.width + 2, this.height + 4);
 
-      // Metallic bumper wall body
-      ctx.fillStyle = locked ? '#192234' : '#1e293b';
+      // Metallic bumper wall body with subtle precision gradient sheen
+      const bodyGrad = ctx.createLinearGradient(-halfW, -halfH, halfW, halfH);
+      if (locked) {
+        bodyGrad.addColorStop(0, '#161f30');
+        bodyGrad.addColorStop(0.5, '#1e293d');
+        bodyGrad.addColorStop(1, '#141c2b');
+      } else {
+        bodyGrad.addColorStop(0, '#1c283d');
+        bodyGrad.addColorStop(0.5, '#263652');
+        bodyGrad.addColorStop(1, '#1a2538');
+      }
+      ctx.fillStyle = bodyGrad;
       ctx.strokeStyle = movable && this.isSelected
         ? '#38bdf8'
         : (locked && (this.isSelected || this.isHovered) ? '#f59e0b' : '#64748b');
@@ -1434,14 +1460,21 @@
       ctx.fillRect(-halfW, -halfH, this.width, this.height);
       ctx.strokeRect(-halfW, -halfH, this.width, this.height);
 
-      // Glowing cyan optical mirror edges (top & bottom reflective faces)
-      ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 1.75;
+      // Glowing cyan optical mirror edges (top & bottom reflective faces + crisp inner prism sheen)
+      ctx.strokeStyle = movable ? '#22d3ee' : '#38bdf8';
+      ctx.lineWidth = 1.85;
       ctx.beginPath();
       ctx.moveTo(-halfW + 2, -halfH);
       ctx.lineTo(halfW - 2, -halfH);
       ctx.moveTo(-halfW + 2, halfH);
       ctx.lineTo(halfW - 2, halfH);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(224, 250, 255, 0.45)';
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(-halfW + 5, -halfH + 1.5);
+      ctx.lineTo(halfW - 5, -halfH + 1.5);
       ctx.stroke();
 
       // Locked clamp end-caps on locked/fixed mounts

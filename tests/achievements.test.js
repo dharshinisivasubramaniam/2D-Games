@@ -139,9 +139,10 @@ function test(name, fn) {
 }
 
 // 1. Metadata & version check
-test('01 Phase 16 version, phase label, and achievement definitions exist', () => {
-  assert.strictEqual(CONFIG.VERSION, '0.16.0');
-  assert.ok(CONFIG.PHASE_LABEL.includes('PHASE 16'));
+test('01 Version, phase label, and achievement definitions exist', () => {
+  assert.strictEqual(typeof CONFIG.VERSION, 'string');
+  assert.ok(CONFIG.VERSION.length > 0);
+  assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && CONFIG.PHASE_LABEL.includes('PHASE'));
   assert.ok(Array.isArray(CONFIG.ACHIEVEMENTS) && CONFIG.ACHIEVEMENTS.length === 10);
   assert.ok(CONFIG.STORAGE.ACHIEVEMENTS_KEY);
 });

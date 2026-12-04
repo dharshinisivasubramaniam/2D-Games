@@ -1319,7 +1319,19 @@
         envCtx.beginPath();
         envCtx.arc(node.x, node.y, 12, 0, Math.PI * 2);
         envCtx.stroke();
+        envCtx.beginPath();
+        envCtx.arc(node.x, node.y, 17, -0.45, 0.45);
+        envCtx.stroke();
       }
+
+      envCtx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      envCtx.lineWidth = 1;
+      envCtx.beginPath();
+      envCtx.moveTo(chasmLeft - 28, h * 0.16);
+      envCtx.lineTo(chasmLeft - 28, h * 0.84);
+      envCtx.moveTo(chasmRight + 28, h * 0.16);
+      envCtx.lineTo(chasmRight + 28, h * 0.84);
+      envCtx.stroke();
 
       envCtx.strokeStyle = 'rgba(139, 92, 246, 0.22)';
       envCtx.lineWidth = 1;

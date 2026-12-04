@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 16: Achievements, player statistics telemetry, and persistence keys.
+ * Phase 17: Visual polish, luminous shaders, and responsive screen transitions.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.16.0',
-    PHASE_LABEL: 'PHASE 16 — ACHIEVEMENTS & STATISTICS',
+    VERSION: '0.17.0',
+    PHASE_LABEL: 'PHASE 17 — VISUAL POLISH',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,

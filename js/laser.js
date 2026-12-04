@@ -444,18 +444,22 @@
         ctx.lineTo(this.segments[i].endX, this.segments[i].endY);
       }
 
-      // Layer A: Soft additive atmospheric aura
+      // Layer A: Soft additive atmospheric aura + outer violet harmonic bloom
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(56, 189, 248, ${(Math.min(0.45, (0.14 + 0.16 * boost) * gStrength)).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(139, 92, 246, ${(Math.min(0.22, (0.065 + 0.08 * boost) * gStrength)).toFixed(3)})`;
+      ctx.lineWidth = this.glowWidth * (2.15 + 0.65 * boost) * Math.max(0.6, gStrength);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(Math.min(0.48, (0.16 + 0.18 * boost) * gStrength)).toFixed(3)})`;
       ctx.lineWidth = this.glowWidth * (1.55 + 0.5 * boost) * Math.max(0.6, gStrength);
       ctx.stroke();
 
       // Layer B: Controlled cyan halo with restrained shadow blur
-      ctx.shadowColor = 'rgba(34, 211, 238, 0.65)';
-      ctx.shadowBlur = Math.min(14, (6 + 5 * boost) * gStrength);
-      ctx.strokeStyle = `rgba(34, 211, 238, ${(Math.min(0.85, (0.36 + 0.34 * boost) * gStrength)).toFixed(3)})`;
-      ctx.lineWidth = this.glowWidth * (pulse + 0.4 * boost);
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.72)';
+      ctx.shadowBlur = Math.min(16, (7 + 6 * boost) * gStrength);
+      ctx.strokeStyle = `rgba(34, 211, 238, ${(Math.min(0.9, (0.4 + 0.34 * boost) * gStrength)).toFixed(3)})`;
+      ctx.lineWidth = this.glowWidth * (pulse + 0.42 * boost);
       ctx.stroke();
       ctx.restore();
 
@@ -554,20 +558,25 @@
       ctx.arc(x, y, sparkR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Small luminous spark ticks along surface normal & tangent
+      // Small luminous spark ticks & diagonal caustic glint along surface normal & tangent
       if (normal) {
         const tx = -normal.y;
         const ty = normal.x;
-        const len = 5 + 1.5 * Math.sin(this.pulsePhase * 1.4);
+        const len = 5.5 + 1.6 * Math.sin(this.pulsePhase * 1.4);
 
-        ctx.strokeStyle = 'rgba(224, 250, 255, 0.85)';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = 'rgba(224, 250, 255, 0.9)';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.moveTo(x - tx * len, y - ty * len);
         ctx.lineTo(x + tx * len, y + ty * len);
         ctx.moveTo(x, y);
-        ctx.lineTo(x + normal.x * (len * 0.9), y + normal.y * (len * 0.9));
+        ctx.lineTo(x + normal.x * (len * 0.95), y + normal.y * (len * 0.95));
         ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.8 * pulse, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
