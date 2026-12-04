@@ -8,6 +8,7 @@
 
   const DEFAULT_STORAGE_KEY = 'laser_viaduct_progress_v1';
   const DEFAULT_SETTINGS_KEY = 'laser_viaduct_settings_v1';
+  const DEFAULT_ACHIEVEMENTS_KEY = 'laser_viaduct_achievements_v1';
   const SAVE_VERSION = 1;
 
   function clampUnit(val, fallback) {
@@ -520,12 +521,73 @@
     }
   }
 
+  class AchievementsStorage {
+    constructor(config, storage) {
+      this.config = config || {};
+      const storageCfg = this.config.STORAGE || {};
+      this.storageKey = storageCfg.ACHIEVEMENTS_KEY || DEFAULT_ACHIEVEMENTS_KEY;
+      this.saveVersion = storageCfg.SAVE_VERSION || SAVE_VERSION;
+      this.storage = resolveStorage(storage);
+      this.lastSerialized = null;
+    }
+
+    loadRaw() {
+      if (!this.storage) return null;
+      try {
+        const raw = this.storage.getItem(this.storageKey);
+        if (!raw || typeof raw !== 'string') return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return null;
+        }
+        this.lastSerialized = raw;
+        return parsed;
+      } catch (_) {
+        this.lastSerialized = null;
+        return null;
+      }
+    }
+
+    saveRaw(payload) {
+      if (!this.storage || !payload || typeof payload !== 'object') return false;
+      try {
+        const serialized = JSON.stringify({
+          version: this.saveVersion,
+          ...payload,
+        });
+        if (serialized === this.lastSerialized) return true;
+        this.storage.setItem(this.storageKey, serialized);
+        this.lastSerialized = serialized;
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    clearRaw() {
+      this.lastSerialized = null;
+      if (!this.storage) return false;
+      try {
+        if (typeof this.storage.removeItem === 'function') {
+          this.storage.removeItem(this.storageKey);
+        } else {
+          this.storage.setItem(this.storageKey, '');
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       ProgressManager,
       SettingsManager,
+      AchievementsStorage,
       DEFAULT_STORAGE_KEY,
       DEFAULT_SETTINGS_KEY,
+      DEFAULT_ACHIEVEMENTS_KEY,
       SAVE_VERSION,
     };
   }
@@ -534,5 +596,6 @@
     global.LaserViaduct = global.LaserViaduct || {};
     global.LaserViaduct.ProgressManager = ProgressManager;
     global.LaserViaduct.SettingsManager = SettingsManager;
+    global.LaserViaduct.AchievementsStorage = AchievementsStorage;
   }
 })(typeof window !== 'undefined' ? window : globalThis);

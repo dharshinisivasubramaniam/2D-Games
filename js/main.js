@@ -11,6 +11,7 @@
       CONFIG,
       ProgressManager,
       SettingsManager,
+      AchievementManager,
       TutorialManager,
       AudioManager,
       InputManager,
@@ -36,6 +37,9 @@
 
     const progressManager = ProgressManager ? new ProgressManager(CONFIG) : null;
     const settingsManager = SettingsManager ? new SettingsManager(CONFIG) : null;
+    const achievementManager = AchievementManager
+      ? new AchievementManager(CONFIG, progressManager, null, settingsManager)
+      : null;
     const audioManager = AudioManager ? new AudioManager(CONFIG) : null;
     const tutorialManager = TutorialManager
       ? new TutorialManager(CONFIG, settingsManager)
@@ -50,7 +54,8 @@
       progressManager,
       settingsManager,
       audioManager,
-      tutorialManager
+      tutorialManager,
+      achievementManager
     );
 
     const ui = new UIController(CONFIG, {
@@ -130,6 +135,15 @@
         engine.closeChamberIntro();
       },
       getChamberIntro: (levelId) => engine.getChamberIntroData(levelId),
+      onAchievementsVisibilityChange: (isOpen) => {
+        engine.playUiSound('ui_click');
+        engine.setAchievementsOpen(isOpen);
+      },
+      onRequestHint: () => {
+        engine.playUiSound('ui_click');
+        engine.requestGameplayHint();
+      },
+      onDismissHint: () => engine.dismissGameplayHint(),
       onUiSound: (type) => engine.playUiSound(type),
     });
 
@@ -139,6 +153,7 @@
 
     namespace.progress = progressManager;
     namespace.settings = settingsManager;
+    namespace.achievements = achievementManager;
     namespace.tutorial = tutorialManager;
     namespace.audio = audioManager;
     namespace.input = inputManager;

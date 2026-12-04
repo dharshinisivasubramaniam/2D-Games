@@ -15,7 +15,8 @@
       progressManager,
       settingsManager,
       audioManager,
-      tutorialManager
+      tutorialManager,
+      achievementManager
     ) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
@@ -36,12 +37,34 @@
       this.tutorialManager =
         tutorialManager ||
         (ns.TutorialManager ? new ns.TutorialManager(config, this.settingsManager) : null);
+      this.achievementManager =
+        achievementManager ||
+        (ns.AchievementManager
+          ? new ns.AchievementManager(
+              config,
+              this.progressManager,
+              null,
+              this.settingsManager
+            )
+          : null);
 
       this.state = config.createInitialState();
       this.hydrateProgressState(true);
       this.hydrateSettingsState();
       this.hydrateTutorialState(true);
+      this.hydrateAchievementState();
       this.validScreens = new Set(Object.values(config.SCREENS));
+
+      if (this.tutorialManager && typeof this.tutorialManager.setHandlers === 'function') {
+        this.tutorialManager.setHandlers({
+          onComplete: () => {
+            if (this.achievementManager) {
+              this.achievementManager.recordTutorialCompleted();
+              this.hydrateAchievementState();
+            }
+          },
+        });
+      }
 
       if (this.scene && typeof this.scene.setAudioManager === 'function') {
         this.scene.setAudioManager(this.audio);
@@ -268,6 +291,10 @@
       if (!this.tutorialManager) return false;
       const moved = this.tutorialManager.skipStep();
       if (moved) {
+        if (this.achievementManager) {
+          this.achievementManager.recordHintUsed(1);
+          this.hydrateAchievementState();
+        }
         this.syncTutorialState(false);
       }
       return moved;
@@ -334,12 +361,80 @@
       return false;
     }
 
+    hydrateAchievementState() {
+      if (!this.achievementManager) return;
+      const st = this.achievementManager.getState();
+      this.state.playerStats = st.stats;
+      this.state.achievements = st.achievements;
+    }
+
+    setAchievementsOpen(isOpen) {
+      const next = Boolean(isOpen);
+      if (this.state.isAchievementsOpen === next) {
+        return;
+      }
+      this.state.isAchievementsOpen = next;
+      if (next) {
+        this.state.isSettingsOpen = false;
+        this.state.isResetConfirmOpen = false;
+        if (this.achievementManager) {
+          this.achievementManager.syncFromProgress(
+            this.progressManager ? this.progressManager.getProgress() : null,
+            this.state.settings,
+            false
+          );
+          this.hydrateAchievementState();
+        }
+      }
+      this.notifyStateChange();
+    }
+
+    requestGameplayHint() {
+      if (this.state.currentScreen !== this.config.SCREENS.GAMEPLAY) {
+        return false;
+      }
+      const level = this.getActiveLevelConfig();
+      if (!level) return false;
+      if (this.achievementManager) {
+        this.achievementManager.recordHintUsed(level.id);
+        this.hydrateAchievementState();
+      }
+      const rx = level.receiver || {};
+      const hintParts = [];
+      if (level.objective) {
+        hintParts.push(level.objective);
+      }
+      if (rx.acceptedDirection) {
+        hintParts.push(`Aperture accepts beam moving ${rx.acceptedDirection}.`);
+      }
+      this.state.activeHintText = `${level.code} BRIEFING // ${hintParts.join(' ')}`;
+      this.notifyStateChange();
+      return true;
+    }
+
+    dismissGameplayHint() {
+      if (!this.state.activeHintText) return false;
+      this.state.activeHintText = '';
+      this.notifyStateChange();
+      return true;
+    }
+
     getState() {
       return {
         ...this.state,
         unlockedLevels: [...this.state.unlockedLevels],
         completedLevels: [...this.state.completedLevels],
         bestScores: { ...this.state.bestScores },
+        newlyUnlockedAchievements: [...(this.state.newlyUnlockedAchievements || [])],
+        playerStats: {
+          ...(this.state.playerStats || {}),
+          bestScores: {
+            ...((this.state.playerStats && this.state.playerStats.bestScores) || {}),
+          },
+        },
+        achievements: Array.isArray(this.state.achievements)
+          ? this.state.achievements.map((a) => ({ ...a }))
+          : [],
         settings: { ...this.state.settings },
       };
     }
@@ -417,6 +512,8 @@
           this.state.successfulRotations = 0;
           this.state.newlyUnlockedLevel = null;
           this.state.isNewBestScore = false;
+          this.state.newlyUnlockedAchievements = [];
+          this.state.activeHintText = '';
           this.state.anodeTemperature = ambientTemp;
           this.state.maxAnodeTemperature = maxTemp;
           this.state.thermalStatus = 'NORMAL';
@@ -585,12 +682,19 @@
       this.state.lastPlayedLevel = targetLevel;
       this.state.newlyUnlockedLevel = null;
       this.state.isNewBestScore = false;
+      this.state.newlyUnlockedAchievements = [];
+      this.state.activeHintText = '';
       this.state.isSettingsOpen = false;
       this.state.isResetConfirmOpen = false;
       this.state.isWelcomeOpen = false;
       this.state.isChamberIntroOpen = false;
+      this.state.isAchievementsOpen = false;
       if (this.progressManager) {
         this.progressManager.setLastPlayedLevel(targetLevel);
+      }
+      if (this.achievementManager) {
+        this.achievementManager.recordAttemptStart(targetLevel);
+        this.hydrateAchievementState();
       }
       if (this.scene) {
         this.scene.initializeLevel(this.getActiveLevelConfig());
@@ -627,6 +731,12 @@
       this.state.isResetConfirmOpen = false;
       this.state.newlyUnlockedLevel = null;
       this.state.isNewBestScore = false;
+      this.state.newlyUnlockedAchievements = [];
+      this.state.activeHintText = '';
+      if (this.achievementManager && !this.state.tutorialActive) {
+        this.achievementManager.recordAttemptStart(this.state.currentLevel);
+        this.hydrateAchievementState();
+      }
       if (this.scene) {
         this.scene.resetGameplay();
       }
@@ -799,6 +909,20 @@
           this.state.newlyUnlockedLevel = res.unlockedNextLevelId;
           this.state.isNewBestScore = res.isNewBest;
         }
+        if (this.achievementManager) {
+          const levelCfg = this.getActiveLevelConfig();
+          const achRes = this.achievementManager.recordCompletion({
+            levelId: this.state.currentLevel,
+            score: this.state.finalScore,
+            moves: this.state.successfulMoves,
+            rotations: this.state.successfulRotations,
+            parMoves: levelCfg ? levelCfg.parMoves : null,
+            tutorialCompleted: this.state.tutorialCompleted,
+            progress: this.progressManager ? this.progressManager.getProgress() : null,
+          });
+          this.state.newlyUnlockedAchievements = achRes.newlyUnlocked || [];
+          this.hydrateAchievementState();
+        }
         this.transitionTo(this.config.SCREENS.LEVEL_COMPLETE);
       }
     }
@@ -827,8 +951,14 @@
       }
       this.state.newlyUnlockedLevel = null;
       this.state.isNewBestScore = false;
+      this.state.newlyUnlockedAchievements = [];
+      this.state.activeHintText = '';
       this.state.isResetConfirmOpen = false;
       this.state.isSettingsOpen = false;
+      if (this.achievementManager) {
+        this.achievementManager.reset();
+        this.hydrateAchievementState();
+      }
 
       if (this.state.currentScreen !== this.config.SCREENS.MAIN_MENU) {
         this.transitionTo(this.config.SCREENS.MAIN_MENU);
@@ -847,6 +977,13 @@
         this.state.thermalStatus = 'OVERHEATED';
         if (summary && summary.failureReason) {
           this.state.thermalFailureReason = summary.failureReason;
+        }
+        if (this.achievementManager) {
+          this.achievementManager.recordFailure(
+            this.state.currentLevel,
+            summary && summary.failureReason
+          );
+          this.hydrateAchievementState();
         }
         this.triggerGameOver();
       }
@@ -875,6 +1012,8 @@
       }
       if (!next) {
         this.state.isResetConfirmOpen = false;
+      } else {
+        this.state.isAchievementsOpen = false;
       }
       this.state.isSettingsOpen = next;
       if (this.scene && typeof this.scene.setGameplayActive === 'function') {
@@ -929,6 +1068,10 @@
     handleEscapeKey() {
       if (this.state.isResetConfirmOpen) {
         this.setResetConfirmOpen(false);
+        return;
+      }
+      if (this.state.isAchievementsOpen) {
+        this.setAchievementsOpen(false);
         return;
       }
       if (this.state.isSettingsOpen) {

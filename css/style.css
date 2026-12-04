@@ -2100,6 +2100,318 @@ body {
 }
 
 /* =========================================================
+   Phase 16: Achievements, Statistics & Hint Toast
+   ========================================================= */
+.menu-achievements-btn {
+  border-color: rgba(167, 139, 250, 0.36);
+  color: #c4b5fd;
+}
+
+.menu-achievements-btn:hover {
+  border-color: rgba(167, 139, 250, 0.72);
+  background: rgba(34, 24, 62, 0.78);
+}
+
+.hud-hint-toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: min(640px, calc(100% - 32px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(11, 19, 36, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 10px 24px rgba(2, 6, 16, 0.7);
+  backdrop-filter: blur(8px);
+}
+
+.hud-hint-toast.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-6px);
+}
+
+.hud-hint-toast__tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cyan-electric);
+  white-space: nowrap;
+}
+
+.hud-hint-toast__text {
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.hud-hint-toast__close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.hud-hint-toast__close:hover {
+  color: var(--text-primary);
+}
+
+.complete-achievement-banner {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(38, 25, 10, 0.72);
+}
+
+.complete-achievement-banner .complete-unlock-banner__tag {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.modal-card--achievements {
+  width: min(680px, 100%);
+  max-width: 680px;
+  max-height: calc(100vh - 90px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+}
+
+.achievements-eyebrow {
+  color: var(--cyan-electric);
+}
+
+.ach-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ach-summary-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--cyan-electric);
+}
+
+.ach-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ach-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan-electric), #a78bfa);
+  transition: width 0.3s ease;
+}
+
+.achievements-scroll-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34, 211, 238, 0.35) rgba(10, 16, 29, 0.45);
+}
+
+.achievements-scroll-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.achievements-scroll-body::-webkit-scrollbar-track {
+  background: rgba(10, 16, 29, 0.45);
+  border-radius: 999px;
+}
+
+.achievements-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.32);
+  border-radius: 999px;
+}
+
+.achievements-scroll-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.55);
+}
+
+.stats-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stat-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(12, 19, 34, 0.85);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.stat-kpi-card__label {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.stat-kpi-card__value {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cyan-electric);
+}
+
+.stat-kpi-card__value--warn {
+  color: #fbbf24;
+}
+
+.stat-kpi-card__value--good {
+  color: #6ee7b7;
+}
+
+.stats-scores-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stats-score-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 8px;
+  background: rgba(12, 18, 32, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.stats-score-chip.has-score {
+  border-color: rgba(34, 211, 238, 0.42);
+  background: rgba(12, 28, 48, 0.78);
+}
+
+.stats-score-chip__code {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.stats-score-chip__val {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.stats-score-chip.has-score .stats-score-chip__val {
+  color: var(--cyan-electric);
+}
+
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.achievement-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.achievement-card.is-locked {
+  background: rgba(10, 16, 29, 0.64);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  opacity: 0.66;
+}
+
+.achievement-card.is-unlocked {
+  background: rgba(14, 29, 50, 0.9);
+  border: 1px solid rgba(34, 211, 238, 0.52);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.12);
+}
+
+.achievement-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.achievement-card__cat {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  letter-spacing: 0.14em;
+  color: #c4b5fd;
+}
+
+.achievement-card__status {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.achievement-card.is-locked .achievement-card__status {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+}
+
+.achievement-card.is-unlocked .achievement-card__status {
+  background: rgba(52, 211, 153, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.achievement-card__title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.achievement-card__desc {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+/* =========================================================
    Responsive Breakpoints
    ========================================================= */
 @media (max-width: 900px) {
@@ -2185,6 +2497,18 @@ body {
 
   .intro-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-scores-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .achievements-grid {
+    grid-template-columns: 1fr;
   }
 
   .hud-tutorial-panel {

@@ -299,6 +299,28 @@
       el.btnTutorialMenu = document.getElementById('btn-tutorial-menu');
       el.toggleChamberIntros = document.getElementById('toggle-chamber-intros');
       el.btnSettingsReplayTutorial = document.getElementById('btn-settings-replay-tutorial');
+      el.btnHint = document.getElementById('btn-hint');
+      el.hudHintToast = document.getElementById('hud-hint-toast');
+      el.hudHintText = document.getElementById('hud-hint-text');
+      el.btnDismissHint = document.getElementById('btn-dismiss-hint');
+      el.btnAchievements = document.getElementById('btn-achievements');
+      el.btnCompleteAchievements = document.getElementById('btn-complete-achievements');
+      el.completeAchievementBanner = document.getElementById('complete-achievement-banner');
+      el.completeAchievementText = document.getElementById('complete-achievement-text');
+      el.achievementsModal = document.getElementById('achievements-modal');
+      el.btnCloseAchievements = document.getElementById('btn-close-achievements');
+      el.btnDoneAchievements = document.getElementById('btn-done-achievements');
+      el.achSummaryBadge = document.getElementById('ach-summary-badge');
+      el.achProgressFill = document.getElementById('ach-progress-fill');
+      el.statCompleted = document.getElementById('stat-completed');
+      el.statAttempts = document.getElementById('stat-attempts');
+      el.statFailures = document.getElementById('stat-failures');
+      el.statHints = document.getElementById('stat-hints');
+      el.statCleanSolves = document.getElementById('stat-clean-solves');
+      el.statTotalScore = document.getElementById('stat-total-score');
+      el.statsBestScoresRow = document.getElementById('stats-best-scores-row');
+      el.achievementsGrid = document.getElementById('achievements-grid');
+      this.lastRenderedAchievementsSignature = '';
     }
 
     bindOnboardingEvents() {
@@ -399,6 +421,58 @@
         el.btnSettingsReplayTutorial.addEventListener('click', () => {
           if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
           if (this.handlers.onReplayTutorial) this.handlers.onReplayTutorial();
+        });
+      }
+
+      if (el.btnHint) {
+        el.btnHint.addEventListener('click', () => {
+          if (this.handlers.onRequestHint) this.handlers.onRequestHint();
+        });
+      }
+
+      if (el.btnDismissHint) {
+        el.btnDismissHint.addEventListener('click', () => {
+          if (this.handlers.onDismissHint) this.handlers.onDismissHint();
+        });
+      }
+
+      if (el.btnAchievements) {
+        el.btnAchievements.addEventListener('click', () => {
+          if (this.handlers.onAchievementsVisibilityChange) {
+            this.handlers.onAchievementsVisibilityChange(true);
+          }
+        });
+      }
+
+      if (el.btnCompleteAchievements) {
+        el.btnCompleteAchievements.addEventListener('click', () => {
+          if (this.handlers.onAchievementsVisibilityChange) {
+            this.handlers.onAchievementsVisibilityChange(true);
+          }
+        });
+      }
+
+      if (el.btnCloseAchievements) {
+        el.btnCloseAchievements.addEventListener('click', () => {
+          if (this.handlers.onAchievementsVisibilityChange) {
+            this.handlers.onAchievementsVisibilityChange(false);
+          }
+        });
+      }
+
+      if (el.btnDoneAchievements) {
+        el.btnDoneAchievements.addEventListener('click', () => {
+          if (this.handlers.onAchievementsVisibilityChange) {
+            this.handlers.onAchievementsVisibilityChange(false);
+          }
+        });
+      }
+
+      if (el.achievementsModal) {
+        el.achievementsModal.addEventListener('click', (event) => {
+          if (event.target === el.achievementsModal && this.handlers.onAchievementsVisibilityChange) {
+            this.handlers.onAchievementsVisibilityChange(false);
+          }
         });
       }
     }
@@ -913,6 +987,128 @@
           el.btnTutorialContinue.classList.toggle('is-hidden', !canContinue);
           el.btnTutorialContinue.disabled = !canContinue;
         }
+      }
+
+      this.syncAchievementsAndStats(state);
+    }
+
+    syncAchievementsAndStats(state) {
+      const el = this.elements;
+      const SCREENS = this.config.SCREENS;
+
+      // Hint toast during gameplay
+      const isHintVisible = Boolean(
+        state.currentScreen === SCREENS.GAMEPLAY &&
+        state.activeHintText &&
+        !state.isPaused &&
+        !state.isSettingsOpen &&
+        !state.tutorialActive
+      );
+      this.toggleOverlay(el.hudHintToast, isHintVisible);
+      if (el.hudHintText && isHintVisible) {
+        el.hudHintText.textContent = String(state.activeHintText);
+      }
+
+      // Level complete achievement banner
+      if (el.completeAchievementBanner) {
+        const unlocked = Array.isArray(state.newlyUnlockedAchievements)
+          ? state.newlyUnlockedAchievements
+          : [];
+        if (unlocked.length > 0 && state.currentScreen === SCREENS.LEVEL_COMPLETE) {
+          el.completeAchievementBanner.classList.remove('is-hidden');
+          if (el.completeAchievementText) {
+            el.completeAchievementText.textContent = unlocked.map((a) => a.title).join(' · ');
+          }
+        } else {
+          el.completeAchievementBanner.classList.add('is-hidden');
+        }
+      }
+
+      // Achievements & Statistics modal
+      const isModalOpen = Boolean(state.isAchievementsOpen && !state.isSettingsOpen);
+      this.toggleOverlay(el.achievementsModal, isModalOpen);
+      if (!isModalOpen) return;
+
+      const stats = state.playerStats || {};
+      const achievements = Array.isArray(state.achievements) ? state.achievements : [];
+      const unlockedCount =
+        typeof stats.unlockedAchievementsCount === 'number'
+          ? stats.unlockedAchievementsCount
+          : achievements.filter((a) => a.unlocked).length;
+      const totalAch =
+        typeof stats.totalAchievementsCount === 'number'
+          ? stats.totalAchievementsCount
+          : achievements.length || 10;
+
+      if (el.achSummaryBadge) {
+        el.achSummaryBadge.textContent = `${unlockedCount} / ${totalAch} UNLOCKED`;
+      }
+      if (el.achProgressFill) {
+        const pct = totalAch > 0 ? Math.round((unlockedCount / totalAch) * 100) : 0;
+        el.achProgressFill.style.width = `${pct}%`;
+      }
+
+      if (el.statCompleted) {
+        el.statCompleted.textContent =
+          `${stats.completedChambers || 0} / ${stats.totalChambers || this.config.LEVELS.length}`;
+      }
+      if (el.statAttempts) {
+        el.statAttempts.textContent = String(stats.totalAttempts || 0);
+      }
+      if (el.statFailures) {
+        el.statFailures.textContent = String(stats.totalFailures || 0);
+      }
+      if (el.statHints) {
+        el.statHints.textContent = String(stats.hintsUsed || 0);
+      }
+      if (el.statCleanSolves) {
+        el.statCleanSolves.textContent = String(stats.cleanSolves || 0);
+      }
+      if (el.statTotalScore) {
+        el.statTotalScore.textContent = String(stats.totalBestScore || 0).padStart(4, '0');
+      }
+
+      const bestScores = stats.bestScores || state.bestScores || {};
+      const scoreSig = this.config.LEVELS.map(
+        (l) => `${l.id}:${bestScores[String(l.id)] || 0}`
+      ).join(',');
+      const achSig = achievements.map((a) => `${a.id}:${a.unlocked ? 1 : 0}`).join(',');
+      const signature = `${scoreSig}|${achSig}`;
+      if (signature === this.lastRenderedAchievementsSignature) {
+        return;
+      }
+      this.lastRenderedAchievementsSignature = signature;
+
+      if (el.statsBestScoresRow) {
+        el.statsBestScoresRow.innerHTML = this.config.LEVELS.map((lvl) => {
+          const val = bestScores[String(lvl.id)] || 0;
+          const hasScore = val > 0;
+          return `
+            <div class="stats-score-chip ${hasScore ? 'has-score' : ''}" role="listitem">
+              <span class="stats-score-chip__code">${lvl.code}</span>
+              <span class="stats-score-chip__val">${hasScore ? String(val).padStart(4, '0') : '----'}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (el.achievementsGrid) {
+        el.achievementsGrid.innerHTML = achievements
+          .map((ach) => {
+            const unlockedClass = ach.unlocked ? 'is-unlocked' : 'is-locked';
+            const badgeText = ach.unlocked ? 'UNLOCKED' : 'LOCKED';
+            return `
+              <div class="achievement-card ${unlockedClass}" role="listitem">
+                <div class="achievement-card__top">
+                  <span class="achievement-card__cat">${ach.category || 'GENERAL'}</span>
+                  <span class="achievement-card__status">${badgeText}</span>
+                </div>
+                <div class="achievement-card__title">${ach.title}</div>
+                <div class="achievement-card__desc">${ach.description}</div>
+              </div>
+            `;
+          })
+          .join('');
       }
     }
   }

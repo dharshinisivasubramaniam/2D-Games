@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 15: Level design, multi-chamber puzzle balance, and schema validation.
+ * Phase 16: Achievements, player statistics telemetry, and persistence keys.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.15.0',
-    PHASE_LABEL: 'PHASE 15 — LEVEL DESIGN & DIFFICULTY BALANCING',
+    VERSION: '0.16.0',
+    PHASE_LABEL: 'PHASE 16 — ACHIEVEMENTS & STATISTICS',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -75,8 +75,82 @@
     STORAGE: Object.freeze({
       PROGRESS_KEY: 'laser_viaduct_progress_v1',
       SETTINGS_KEY: 'laser_viaduct_settings_v1',
+      ACHIEVEMENTS_KEY: 'laser_viaduct_achievements_v1',
       SAVE_VERSION: 1,
     }),
+
+    ACHIEVEMENTS: Object.freeze([
+      Object.freeze({
+        id: 'FIRST_SPARK',
+        title: 'First Ignition',
+        description: 'Complete your first laboratory chamber.',
+        category: 'PROGRESSION',
+        icon: 'spark',
+      }),
+      Object.freeze({
+        id: 'CHAMBER_VETERAN',
+        title: 'Array Specialist',
+        description: 'Complete 3 distinct laboratory chambers.',
+        category: 'PROGRESSION',
+        icon: 'relay',
+      }),
+      Object.freeze({
+        id: 'VIADUCT_ARCHITECT',
+        title: 'Viaduct Architect',
+        description: 'Complete all 5 chambers and stabilize Sector 04.',
+        category: 'MASTER',
+        icon: 'crown',
+      }),
+      Object.freeze({
+        id: 'THERMAL_DISCIPLINE',
+        title: 'Cold Optics',
+        description: 'Complete any chamber without triggering a thermal failure on that attempt.',
+        category: 'THERMAL',
+        icon: 'shield',
+      }),
+      Object.freeze({
+        id: 'ZERO_BREACH_STREAK',
+        title: 'Containment Specialist',
+        description: 'Achieve 3 clean chamber completions free of thermal failures.',
+        category: 'THERMAL',
+        icon: 'frost',
+      }),
+      Object.freeze({
+        id: 'NO_FAIL_VICTORY',
+        title: 'Zero Meltdown Lab',
+        description: 'Complete all 5 chambers with zero total thermal failures recorded.',
+        category: 'MASTER',
+        icon: 'core',
+      }),
+      Object.freeze({
+        id: 'SURGICAL_PRECISION',
+        title: 'Minimalist Routing',
+        description: 'Solve any chamber within its par bumper action count.',
+        category: 'PRECISION',
+        icon: 'prism',
+      }),
+      Object.freeze({
+        id: 'HIGH_OUTPUT',
+        title: 'Peak Efficiency',
+        description: 'Achieve a best score of 750 or higher in any chamber.',
+        category: 'PRECISION',
+        icon: 'bolt',
+      }),
+      Object.freeze({
+        id: 'CUMULATIVE_MASTERY',
+        title: 'Senior Researcher',
+        description: 'Accumulate 2,500+ total best-score points across all chambers.',
+        category: 'MASTER',
+        icon: 'star',
+      }),
+      Object.freeze({
+        id: 'CERTIFIED_OPERATOR',
+        title: 'Lab Certified',
+        description: 'Complete the interactive laboratory training protocol.',
+        category: 'ONBOARDING',
+        icon: 'cert',
+      }),
+    ]),
 
     AUDIO: Object.freeze({
       ENABLED: true,
@@ -275,7 +349,7 @@
         difficultyRank: 1,
         difficultyDescription: 'Single-turn reflection introducing movable bumpers and thermal awareness.',
         objective: 'Redirect the coherent beam across the central chasm into the upper receiver aperture.',
-        parMoves: 1,
+        parMoves: 2,
         targetBounces: 2,
         board: Object.freeze({ rows: 5, cols: 9 }),
         emitter: Object.freeze({ col: 1, row: 3, direction: 'UP' }),
@@ -476,6 +550,26 @@
         isPaused: false,
         isSettingsOpen: false,
         isResetConfirmOpen: false,
+        isAchievementsOpen: false,
+        newlyUnlockedAchievements: [],
+        activeHintText: '',
+        playerStats: {
+          completedChambers: 0,
+          totalChambers: 5,
+          totalAttempts: 0,
+          totalFailures: 0,
+          hintsUsed: 0,
+          cleanSolves: 0,
+          parSolves: 0,
+          totalMoves: 0,
+          totalRotations: 0,
+          highestScore: 0,
+          totalBestScore: 0,
+          bestScores: {},
+          unlockedAchievementsCount: 0,
+          totalAchievementsCount: 10,
+        },
+        achievements: [],
         targetConnected: false,
         levelCompleted: false,
         completionTriggered: false,

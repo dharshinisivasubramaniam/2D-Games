@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <script src="js/config.js" defer></script>
   <script src="js/storage.js" defer></script>
+  <script src="js/achievements.js" defer></script>
   <script src="js/tutorial.js" defer></script>
   <script src="js/audio.js" defer></script>
   <script src="js/input.js" defer></script>
@@ -108,9 +109,17 @@
             <span class="hud-status-dot" aria-hidden="true"></span>
             <span id="hud-target-text" class="hud-status-text">TARGET: DISCONNECTED</span>
           </div>
+          <button id="btn-hint" class="hud-btn" type="button">Hint</button>
           <button id="btn-pause" class="hud-btn" type="button">Pause</button>
           <button id="btn-back-menu" class="hud-btn hud-btn--ghost" type="button">Menu</button>
         </div>
+      </div>
+
+      <!-- Subtle Gameplay Hint Toast -->
+      <div id="hud-hint-toast" class="hud-hint-toast is-hidden" aria-hidden="true" role="status" aria-live="polite">
+        <span class="hud-hint-toast__tag">TACTICAL BRIEF</span>
+        <span id="hud-hint-text" class="hud-hint-toast__text"></span>
+        <button id="btn-dismiss-hint" class="hud-hint-toast__close" type="button" aria-label="Dismiss Hint">&times;</button>
       </div>
 
       <!-- Contextual Emitter Control HUD (visible when emitter is selected) -->
@@ -168,6 +177,9 @@
             <button id="btn-replay-tutorial" class="secondary-btn menu-tutorial-btn" type="button">
               TRAINING
             </button>
+            <button id="btn-achievements" class="secondary-btn menu-tutorial-btn menu-achievements-btn" type="button">
+              MEDALS &amp; STATS
+            </button>
           </div>
 
           <div class="level-section" aria-labelledby="level-select-heading">
@@ -216,6 +228,11 @@
             <span id="complete-unlock-text" class="complete-unlock-banner__text">CH-02 // Vacuum Relay</span>
           </div>
 
+          <div id="complete-achievement-banner" class="complete-unlock-banner complete-achievement-banner is-hidden" aria-live="polite">
+            <span class="complete-unlock-banner__tag">MEDAL UNLOCKED</span>
+            <span id="complete-achievement-text" class="complete-unlock-banner__text">First Ignition</span>
+          </div>
+
           <div class="complete-stats" role="list" aria-label="Chamber Performance Telemetry">
             <div class="complete-stat complete-stat--primary" role="listitem">
               <span class="complete-stat__label">FINAL SCORE</span>
@@ -236,6 +253,7 @@
             <button id="btn-next-level" class="play-btn play-btn--compact" type="button">
               <span class="play-btn__text">NEXT CHAMBER</span>
             </button>
+            <button id="btn-complete-achievements" class="secondary-btn" type="button">MEDALS &amp; STATS</button>
             <button id="btn-complete-menu" class="secondary-btn" type="button">MAIN MENU</button>
           </div>
         </div>
@@ -375,6 +393,75 @@
             </button>
             <button id="btn-tutorial-replay" class="secondary-btn" type="button">REPLAY TRAINING</button>
             <button id="btn-tutorial-menu" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Achievements & Player Statistics Modal -->
+      <section id="achievements-modal" class="screen-overlay screen-overlay--modal screen-overlay--top is-hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title" aria-hidden="true">
+        <div class="modal-card modal-card--achievements">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow achievements-eyebrow">SECTOR 04 // RESEARCHER DOSSIER</p>
+              <h2 id="achievements-title" class="modal-title">ACHIEVEMENTS &amp; STATISTICS</h2>
+            </div>
+            <div class="ach-header-right">
+              <span id="ach-summary-badge" class="ach-summary-badge">0 / 10 UNLOCKED</span>
+              <button id="btn-close-achievements" class="icon-btn icon-btn--sm" type="button" aria-label="Close Achievements">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="ach-progress-track" aria-hidden="true">
+            <div id="ach-progress-fill" class="ach-progress-fill" style="width: 0%"></div>
+          </div>
+
+          <div class="achievements-scroll-body">
+            <div class="settings-section-header">LABORATORY TELEMETRY</div>
+            <div class="stats-kpi-grid" role="list" aria-label="Player Statistics">
+              <div class="stat-kpi-card" role="listitem">
+                <span class="stat-kpi-card__label">CHAMBERS CLEARED</span>
+                <span id="stat-completed" class="stat-kpi-card__value">0 / 5</span>
+              </div>
+              <div class="stat-kpi-card" role="listitem">
+                <span class="stat-kpi-card__label">TOTAL ATTEMPTS</span>
+                <span id="stat-attempts" class="stat-kpi-card__value">0</span>
+              </div>
+              <div class="stat-kpi-card" role="listitem">
+                <span class="stat-kpi-card__label">THERMAL FAILURES</span>
+                <span id="stat-failures" class="stat-kpi-card__value stat-kpi-card__value--warn">0</span>
+              </div>
+              <div class="stat-kpi-card" role="listitem">
+                <span class="stat-kpi-card__label">HINTS USED</span>
+                <span id="stat-hints" class="stat-kpi-card__value">0</span>
+              </div>
+              <div class="stat-kpi-card" role="listitem">
+                <span class="stat-kpi-card__label">CLEAN SOLVES</span>
+                <span id="stat-clean-solves" class="stat-kpi-card__value stat-kpi-card__value--good">0</span>
+              </div>
+              <div class="stat-kpi-card" role="listitem">
+                <span class="stat-kpi-card__label">TOTAL BEST SCORE</span>
+                <span id="stat-total-score" class="stat-kpi-card__value">0000</span>
+              </div>
+            </div>
+
+            <div class="settings-section-header">CHAMBER BEST SCORES</div>
+            <div id="stats-best-scores-row" class="stats-scores-strip" role="list" aria-label="Best Scores Per Chamber">
+              <!-- Populated dynamically by ui.js -->
+            </div>
+
+            <div class="settings-section-header">COMMISSIONS &amp; MEDALS</div>
+            <div id="achievements-grid" class="achievements-grid" role="list" aria-label="Achievements">
+              <!-- Populated dynamically by ui.js -->
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-done-achievements" class="secondary-btn" type="button">CLOSE</button>
           </div>
         </div>
       </section>
