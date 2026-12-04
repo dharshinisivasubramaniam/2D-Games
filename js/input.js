@@ -36,6 +36,9 @@
       this.onMouseDown = this.handleMouseDown.bind(this);
       this.onMouseUp = this.handleMouseUp.bind(this);
       this.onMouseLeave = this.handleMouseLeave.bind(this);
+      this.onTouchStart = this.handleTouchStart.bind(this);
+      this.onTouchMove = this.handleTouchMove.bind(this);
+      this.onTouchEnd = this.handleTouchEnd.bind(this);
       this.onKeyDown = this.handleKeyDown.bind(this);
       this.onKeyUp = this.handleKeyUp.bind(this);
       this.onWindowBlur = this.handleWindowBlur.bind(this);
@@ -50,6 +53,10 @@
       this.canvas.addEventListener('mousedown', this.onMouseDown);
       window.addEventListener('mouseup', this.onMouseUp);
       this.canvas.addEventListener('mouseleave', this.onMouseLeave);
+      this.canvas.addEventListener('touchstart', this.onTouchStart, { passive: false });
+      window.addEventListener('touchmove', this.onTouchMove, { passive: false });
+      window.addEventListener('touchend', this.onTouchEnd);
+      window.addEventListener('touchcancel', this.onTouchEnd);
       document.addEventListener('keydown', this.onKeyDown);
       document.addEventListener('keyup', this.onKeyUp);
       window.addEventListener('blur', this.onWindowBlur);
@@ -66,6 +73,10 @@
       this.canvas.removeEventListener('mousedown', this.onMouseDown);
       window.removeEventListener('mouseup', this.onMouseUp);
       this.canvas.removeEventListener('mouseleave', this.onMouseLeave);
+      this.canvas.removeEventListener('touchstart', this.onTouchStart);
+      window.removeEventListener('touchmove', this.onTouchMove);
+      window.removeEventListener('touchend', this.onTouchEnd);
+      window.removeEventListener('touchcancel', this.onTouchEnd);
       document.removeEventListener('keydown', this.onKeyDown);
       document.removeEventListener('keyup', this.onKeyUp);
       window.removeEventListener('blur', this.onWindowBlur);
@@ -124,6 +135,35 @@
 
     handleMouseLeave() {
       this.pointer.insideCanvas = false;
+    }
+
+    handleTouchStart(event) {
+      if (!event || !event.touches || event.touches.length === 0) return;
+      if (event.cancelable) event.preventDefault();
+      const touch = event.touches[0];
+      this.handleMouseDown({ clientX: touch.clientX, clientY: touch.clientY, button: 0 });
+    }
+
+    handleTouchMove(event) {
+      if (!event || !event.touches || event.touches.length === 0) return;
+      if (this.pointer.isDown && event.cancelable) event.preventDefault();
+      const touch = event.touches[0];
+      this.handleMouseMove({ clientX: touch.clientX, clientY: touch.clientY });
+    }
+
+    handleTouchEnd(event) {
+      const touch =
+        (event && event.changedTouches && event.changedTouches[0]) ||
+        (event && event.touches && event.touches[0]);
+      if (touch) {
+        this.handleMouseUp({ clientX: touch.clientX, clientY: touch.clientY, button: 0 });
+      } else {
+        if (this.pointer.isDown) {
+          this.pointer.justReleased = true;
+        }
+        this.pointer.isDown = false;
+        this.pointer.button = 0;
+      }
     }
 
     handleKeyDown(event) {

@@ -232,6 +232,8 @@
       this.state.currentLevel = targetLevel;
       this.state.chamberIntroLevelId = targetLevel;
       this.state.isWelcomeOpen = false;
+      this.state.isAchievementsOpen = false;
+      this.state.isResetConfirmOpen = false;
       if (
         this.state.settings &&
         this.state.settings.showChamberIntros === false
@@ -264,6 +266,9 @@
       this.state.isWelcomeOpen = false;
       this.state.isChamberIntroOpen = false;
       this.state.isSettingsOpen = false;
+      this.state.isAchievementsOpen = false;
+      this.state.isResetConfirmOpen = false;
+      this.state.activeHintText = '';
       this.state.currentLevel = 1;
       this.tutorialManager.startTutorial();
       this.hydrateTutorialState(false);
@@ -516,6 +521,9 @@
               : 100;
           this.state.gameStarted = false;
           this.state.isPaused = false;
+          this.state.isSettingsOpen = false;
+          this.state.isAchievementsOpen = false;
+          this.state.isResetConfirmOpen = false;
           this.state.targetConnected = false;
           this.state.levelCompleted = false;
           this.state.completionTriggered = false;
@@ -1192,7 +1200,9 @@
         this.scene &&
         this.state.currentScreen === SCREENS.GAMEPLAY &&
         !this.state.isPaused &&
-        !this.state.isSettingsOpen
+        !this.state.isSettingsOpen &&
+        !this.state.isAchievementsOpen &&
+        !this.state.isResetConfirmOpen
       ) {
         if (this.tutorialManager && this.tutorialManager.isActive()) {
           this.tutorialManager.update(deltaTime);

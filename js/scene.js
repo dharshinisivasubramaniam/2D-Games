@@ -2278,14 +2278,7 @@
 
     resetGameplay() {
       if (!this.isInitialized) return;
-      this.resetThermalState();
-      this.resetLevelCompletion();
-      this.resetReceiver();
-      if (this.board) {
-        this.board.resetBoard();
-      }
       this.initializeLevel(this.levelConfig);
-      this.resetLaser();
     }
 
     destroyGameplay() {

@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 18: Performance optimization, object pooling, and render caching.
+ * Phase 19: Final quality pass, cross-device input hardening, and bug fixes.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.18.0',
-    PHASE_LABEL: 'PHASE 18 — PERFORMANCE OPTIMIZATION',
+    VERSION: '0.19.0',
+    PHASE_LABEL: 'PHASE 19 — FINAL TESTING & BUG FIXES',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
