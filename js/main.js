@@ -11,6 +11,7 @@
       CONFIG,
       ProgressManager,
       SettingsManager,
+      TutorialManager,
       AudioManager,
       InputManager,
       GameplayScene,
@@ -36,6 +37,9 @@
     const progressManager = ProgressManager ? new ProgressManager(CONFIG) : null;
     const settingsManager = SettingsManager ? new SettingsManager(CONFIG) : null;
     const audioManager = AudioManager ? new AudioManager(CONFIG) : null;
+    const tutorialManager = TutorialManager
+      ? new TutorialManager(CONFIG, settingsManager)
+      : null;
     const inputManager = new InputManager(canvas, CONFIG);
     const gameplayScene = new GameplayScene(CONFIG);
     const engine = new GameEngine(
@@ -45,13 +49,14 @@
       gameplayScene,
       progressManager,
       settingsManager,
-      audioManager
+      audioManager,
+      tutorialManager
     );
 
     const ui = new UIController(CONFIG, {
       onPlay: () => {
         engine.playUiSound('ui_click');
-        engine.startGame();
+        engine.openChamberIntro();
       },
       onSelectLevel: (levelId) => {
         engine.playUiSound('menu_nav');
@@ -88,6 +93,43 @@
         engine.playUiSound('menu_nav');
         engine.resetSavedProgress();
       },
+      onStartTutorial: () => {
+        engine.playUiSound('ui_click');
+        engine.startTutorial();
+      },
+      onSkipTutorial: () => {
+        engine.playUiSound('menu_nav');
+        engine.skipTutorial();
+      },
+      onContinueTutorialStep: () => {
+        engine.playUiSound('ui_click');
+        engine.continueTutorialStep();
+      },
+      onSkipTutorialStep: () => {
+        engine.playUiSound('menu_nav');
+        engine.skipTutorialStep();
+      },
+      onExitTutorial: () => {
+        engine.playUiSound('menu_nav');
+        engine.exitTutorial();
+      },
+      onReplayTutorial: () => {
+        engine.playUiSound('ui_click');
+        engine.restartTutorial();
+      },
+      onFinishTutorialToChamber: () => {
+        engine.playUiSound('ui_click');
+        engine.finishTutorialToChamber(1);
+      },
+      onStartChamberFromIntro: (skipFuture) => {
+        engine.playUiSound('ui_click');
+        engine.startChamberFromIntro(skipFuture);
+      },
+      onCloseChamberIntro: () => {
+        engine.playUiSound('menu_nav');
+        engine.closeChamberIntro();
+      },
+      getChamberIntro: (levelId) => engine.getChamberIntroData(levelId),
       onUiSound: (type) => engine.playUiSound(type),
     });
 
@@ -97,6 +139,7 @@
 
     namespace.progress = progressManager;
     namespace.settings = settingsManager;
+    namespace.tutorial = tutorialManager;
     namespace.audio = audioManager;
     namespace.input = inputManager;
     namespace.scene = gameplayScene;

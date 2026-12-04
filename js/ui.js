@@ -259,6 +259,143 @@
       bindVolumeSlider(el.sliderMasterVolume, 'masterVolume');
       bindVolumeSlider(el.sliderMusicVolume, 'musicVolume');
       bindVolumeSlider(el.sliderSfxVolume, 'effectsVolume');
+
+      this.cacheOnboardingElements();
+      this.bindOnboardingEvents();
+    }
+
+    cacheOnboardingElements() {
+      const el = this.elements;
+      el.btnReplayTutorial = document.getElementById('btn-replay-tutorial');
+      el.welcomeScreen = document.getElementById('welcome-screen');
+      el.btnStartTraining = document.getElementById('btn-start-training');
+      el.btnSkipTraining = document.getElementById('btn-skip-training');
+      el.chamberIntroScreen = document.getElementById('chamber-intro-screen');
+      el.introChamberCode = document.getElementById('intro-chamber-code');
+      el.introChamberTitle = document.getElementById('intro-chamber-title');
+      el.introDifficultyBadge = document.getElementById('intro-difficulty-badge');
+      el.introObjective = document.getElementById('intro-objective');
+      el.introMechanic = document.getElementById('intro-mechanic');
+      el.toggleIntroSkipFuture = document.getElementById('toggle-intro-skip-future');
+      el.btnStartChamber = document.getElementById('btn-start-chamber');
+      el.btnSkipChamberIntro = document.getElementById('btn-skip-chamber-intro');
+      el.hudTutorialPanel = document.getElementById('hud-tutorial-panel');
+      el.hudTutorialBadge = document.getElementById('hud-tutorial-badge');
+      el.hudTutorialTitle = document.getElementById('hud-tutorial-title');
+      el.hudTutorialInstruction = document.getElementById('hud-tutorial-instruction');
+      el.hudTutorialAction = document.getElementById('hud-tutorial-action');
+      el.hudTutorialKeys = document.getElementById('hud-tutorial-keys');
+      el.btnTutorialContinue = document.getElementById('btn-tutorial-continue');
+      el.btnTutorialSkipStep = document.getElementById('btn-tutorial-skip-step');
+      el.btnTutorialExit = document.getElementById('btn-tutorial-exit');
+      el.tutorialCompleteScreen = document.getElementById('tutorial-complete-screen');
+      el.btnTutorialToCh01 = document.getElementById('btn-tutorial-to-ch01');
+      el.btnTutorialReplay = document.getElementById('btn-tutorial-replay');
+      el.btnTutorialMenu = document.getElementById('btn-tutorial-menu');
+      el.toggleChamberIntros = document.getElementById('toggle-chamber-intros');
+      el.btnSettingsReplayTutorial = document.getElementById('btn-settings-replay-tutorial');
+    }
+
+    bindOnboardingEvents() {
+      const el = this.elements;
+
+      if (el.btnReplayTutorial) {
+        el.btnReplayTutorial.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onReplayTutorial) this.handlers.onReplayTutorial();
+        });
+      }
+
+      if (el.btnStartTraining) {
+        el.btnStartTraining.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onStartTutorial) this.handlers.onStartTutorial();
+        });
+      }
+
+      if (el.btnSkipTraining) {
+        el.btnSkipTraining.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onSkipTutorial) this.handlers.onSkipTutorial();
+        });
+      }
+
+      if (el.btnStartChamber) {
+        el.btnStartChamber.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          const skipFuture = Boolean(
+            el.toggleIntroSkipFuture && el.toggleIntroSkipFuture.checked
+          );
+          if (this.handlers.onStartChamberFromIntro) {
+            this.handlers.onStartChamberFromIntro(skipFuture);
+          }
+        });
+      }
+
+      if (el.btnSkipChamberIntro) {
+        el.btnSkipChamberIntro.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onCloseChamberIntro) this.handlers.onCloseChamberIntro();
+        });
+      }
+
+      if (el.btnTutorialContinue) {
+        el.btnTutorialContinue.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onContinueTutorialStep) this.handlers.onContinueTutorialStep();
+        });
+      }
+
+      if (el.btnTutorialSkipStep) {
+        el.btnTutorialSkipStep.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onSkipTutorialStep) this.handlers.onSkipTutorialStep();
+        });
+      }
+
+      if (el.btnTutorialExit) {
+        el.btnTutorialExit.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onExitTutorial) this.handlers.onExitTutorial();
+        });
+      }
+
+      if (el.btnTutorialToCh01) {
+        el.btnTutorialToCh01.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onFinishTutorialToChamber) {
+            this.handlers.onFinishTutorialToChamber();
+          }
+        });
+      }
+
+      if (el.btnTutorialReplay) {
+        el.btnTutorialReplay.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onReplayTutorial) this.handlers.onReplayTutorial();
+        });
+      }
+
+      if (el.btnTutorialMenu) {
+        el.btnTutorialMenu.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onExitTutorial) this.handlers.onExitTutorial();
+        });
+      }
+
+      if (el.toggleChamberIntros) {
+        el.toggleChamberIntros.addEventListener('change', (event) => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          this.handlers.onSettingChange('showChamberIntros', event.target.checked);
+        });
+      }
+
+      if (el.btnSettingsReplayTutorial) {
+        el.btnSettingsReplayTutorial.addEventListener('click', () => {
+          if (this.handlers.onUiSound) this.handlers.onUiSound('ui_click');
+          if (this.handlers.onReplayTutorial) this.handlers.onReplayTutorial();
+        });
+      }
     }
 
     setFooterMetadata() {
@@ -477,6 +614,7 @@
         !state.isPaused &&
         !state.isSettingsOpen &&
         !isCompletedLock &&
+        !state.tutorialActive &&
         state.emitterSelected
       );
       this.toggleOverlay(this.elements.hudEmitterPanel, isEmitterHudVisible);
@@ -498,6 +636,7 @@
         !state.isPaused &&
         !state.isSettingsOpen &&
         !isCompletedLock &&
+        !state.tutorialActive &&
         !state.emitterSelected &&
         state.bumperSelected
       );
@@ -644,6 +783,125 @@
       syncSlider(this.elements.sliderMasterVolume, this.elements.valMasterVolume, state.settings.masterVolume, 0.75);
       syncSlider(this.elements.sliderMusicVolume, this.elements.valMusicVolume, state.settings.musicVolume, 0.45);
       syncSlider(this.elements.sliderSfxVolume, this.elements.valSfxVolume, state.settings.effectsVolume, 0.8);
+
+      this.syncOnboarding(state);
+    }
+
+    syncOnboarding(state) {
+      const SCREENS = this.config.SCREENS;
+      const el = this.elements;
+
+      if (el.toggleChamberIntros) {
+        el.toggleChamberIntros.checked =
+          state.settings && state.settings.showChamberIntros !== undefined
+            ? Boolean(state.settings.showChamberIntros)
+            : true;
+      }
+
+      const isWelcomeVisible = Boolean(
+        state.isWelcomeOpen &&
+        state.currentScreen === SCREENS.MAIN_MENU &&
+        !state.isSettingsOpen
+      );
+      this.toggleOverlay(el.welcomeScreen, isWelcomeVisible);
+
+      const isChamberIntroVisible = Boolean(
+        state.isChamberIntroOpen &&
+        state.currentScreen === SCREENS.MAIN_MENU &&
+        !state.isSettingsOpen &&
+        !isWelcomeVisible
+      );
+      this.toggleOverlay(el.chamberIntroScreen, isChamberIntroVisible);
+
+      if (isChamberIntroVisible && typeof this.handlers.getChamberIntro === 'function') {
+        const intro = this.handlers.getChamberIntro(
+          state.chamberIntroLevelId || state.currentLevel || 1
+        );
+        if (intro) {
+          if (el.introChamberCode) el.introChamberCode.textContent = String(intro.code || 'CH-01');
+          if (el.introDifficultyBadge) {
+            el.introDifficultyBadge.textContent = String(intro.difficulty || 'STANDARD').toUpperCase();
+          }
+          if (el.introChamberTitle) {
+            el.introChamberTitle.textContent = `${intro.code || 'CH-01'} — ${String(intro.name || '').toUpperCase()}`;
+          }
+          if (el.introObjective) el.introObjective.textContent = String(intro.objective || '');
+          if (el.introMechanic) el.introMechanic.textContent = String(intro.hazard || '');
+        }
+        if (el.toggleIntroSkipFuture) {
+          el.toggleIntroSkipFuture.checked = Boolean(
+            state.settings && state.settings.showChamberIntros === false
+          );
+        }
+      }
+
+      const steps =
+        this.config.TUTORIAL && Array.isArray(this.config.TUTORIAL.STEPS)
+          ? this.config.TUTORIAL.STEPS
+          : [];
+      const currentStep = steps[state.tutorialStepIndex] || null;
+      const isCompleteStep = Boolean(
+        state.tutorialActive && currentStep && currentStep.type === 'complete'
+      );
+
+      const isTutorialCompleteVisible = Boolean(
+        state.currentScreen === SCREENS.GAMEPLAY &&
+        isCompleteStep &&
+        !state.isPaused &&
+        !state.isSettingsOpen
+      );
+      this.toggleOverlay(el.tutorialCompleteScreen, isTutorialCompleteVisible);
+
+      const isTutorialHudVisible = Boolean(
+        state.currentScreen === SCREENS.GAMEPLAY &&
+        state.tutorialActive &&
+        !isCompleteStep &&
+        !state.isPaused &&
+        !state.isSettingsOpen
+      );
+      this.toggleOverlay(el.hudTutorialPanel, isTutorialHudVisible);
+
+      if (el.hudTutorialPanel) {
+        el.hudTutorialPanel.classList.toggle(
+          'is-step-done',
+          Boolean(state.tutorialStepCompleted)
+        );
+      }
+
+      if (isTutorialHudVisible) {
+        const total = state.tutorialTotalSteps || steps.length || 7;
+        const stepNum = Math.min(total, Math.max(1, (state.tutorialStepIndex || 0) + 1));
+        if (el.hudTutorialBadge) {
+          el.hudTutorialBadge.textContent = `TRAINING ${stepNum}/${total}`;
+        }
+        if (el.hudTutorialTitle) {
+          el.hudTutorialTitle.textContent = String(state.tutorialStepTitle || '');
+        }
+        if (el.hudTutorialInstruction) {
+          el.hudTutorialInstruction.textContent = String(state.tutorialStepInstruction || '');
+        }
+        if (el.hudTutorialAction) {
+          el.hudTutorialAction.textContent = state.tutorialStepCompleted
+            ? 'STEP COMPLETE'
+            : String(state.tutorialActionLabel || 'FOLLOW PROMPT');
+        }
+        if (el.hudTutorialKeys) {
+          const keys = Array.isArray(state.tutorialKeys) ? state.tutorialKeys : [];
+          el.hudTutorialKeys.innerHTML = keys
+            .map((key) => `<kbd>${String(key).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</kbd>`)
+            .join(' ');
+        }
+        if (el.btnTutorialContinue) {
+          const canContinue = Boolean(
+            !currentStep ||
+            currentStep.type === 'acknowledge' ||
+            currentStep.type === 'complete' ||
+            state.tutorialStepCompleted
+          );
+          el.btnTutorialContinue.classList.toggle('is-hidden', !canContinue);
+          el.btnTutorialContinue.disabled = !canContinue;
+        }
+      }
     }
   }
 

@@ -84,6 +84,14 @@
       this.effects = [];
       this.effectsManager = ns.EffectsManager ? new ns.EffectsManager(config) : null;
       this.audioManager = null;
+      this.tutorialActionHandler = null;
+      this.tutorialGuidance = {
+        active: false,
+        paused: false,
+        focusTarget: 'none',
+        focusPulse: 0,
+        stepNumber: 0,
+      };
       this.nozzleParticleCooldown = 0;
       this.suppressInitialReflectionFx = false;
       this.wasLaserActive = false;
@@ -346,6 +354,34 @@
       return false;
     }
 
+    setTutorialActionHandler(handler) {
+      this.tutorialActionHandler = typeof handler === 'function' ? handler : null;
+    }
+
+    emitTutorialAction(actionName, meta) {
+      if (typeof this.tutorialActionHandler === 'function') {
+        this.tutorialActionHandler(actionName, meta || {});
+      }
+    }
+
+    setTutorialGuidance(guidance) {
+      if (!guidance || typeof guidance !== 'object') {
+        this.tutorialGuidance.active = false;
+        this.tutorialGuidance.paused = false;
+        this.tutorialGuidance.focusTarget = 'none';
+        this.tutorialGuidance.focusPulse = 0;
+        this.tutorialGuidance.stepNumber = 0;
+        return;
+      }
+      this.tutorialGuidance.active = Boolean(guidance.active);
+      this.tutorialGuidance.paused = Boolean(guidance.paused);
+      this.tutorialGuidance.focusTarget = String(guidance.focusTarget || 'none');
+      this.tutorialGuidance.focusPulse =
+        typeof guidance.focusPulse === 'number' ? guidance.focusPulse : 0;
+      this.tutorialGuidance.stepNumber =
+        typeof guidance.stepNumber === 'number' ? guidance.stepNumber : 0;
+    }
+
     selectEmitter() {
       if (this.isInputLocked() || !this.emitter) return false;
       const alreadySelected = Boolean(this.emitter.isSelected);
@@ -389,6 +425,9 @@
           this.emitter.position.y
         );
         this.retraceLaser();
+        this.emitTutorialAction('emitter_rotate', {
+          direction: this.emitter.getDirectionName(),
+        });
         return true;
       }
       return false;
@@ -414,6 +453,9 @@
           this.emitter.position.y
         );
         this.retraceLaser();
+        this.emitTutorialAction('emitter_rotate', {
+          direction: this.emitter.getDirectionName(),
+        });
         return true;
       }
       return false;
@@ -557,6 +599,10 @@
           if (!wasConnected && this.isInitialized) {
             this.playSound('receiver_activate');
           }
+          this.emitTutorialAction('receiver_connected', {
+            connected: true,
+            fresh: !wasConnected,
+          });
           return true;
         }
         this.deactivateReceiver();
@@ -1041,6 +1087,12 @@
         return true;
       }
 
+      if (this.tutorialGuidance && this.tutorialGuidance.active) {
+        this.completionState.isConfirming = false;
+        this.completionState.confirmationElapsed = 0;
+        return false;
+      }
+
       if (this.checkLevelCompletion()) {
         this.completionState.isConfirming = true;
         this.completionState.confirmationElapsed += dt;
@@ -1210,6 +1262,12 @@
       this.playSound('bumper_rotate');
       this.spawnPlacementEffect(bumper.position.x, bumper.position.y);
       this.retraceLaser();
+      this.emitTutorialAction('bumper_move', {
+        valid: true,
+        bumperId: bumper.id,
+        col: targetCol,
+        row: targetRow,
+      });
       return { valid: true, moved: true, reason: 'VALID' };
     }
 
@@ -1352,6 +1410,12 @@
           this.selectedBumper.position.y
         );
         this.retraceLaser();
+        this.emitTutorialAction('bumper_rotate', {
+          valid: true,
+          locked: false,
+          bumperId: this.selectedBumper.id,
+          rotation: this.selectedBumper.rotation,
+        });
         return true;
       }
       return false;
@@ -1947,6 +2011,106 @@
       }
     }
 
+    renderTutorialGuidance(ctx) {
+      const tut = this.tutorialGuidance;
+      if (!tut || !tut.active || tut.paused || !this.isInitialized) return;
+      const target = tut.focusTarget;
+      if (!target || target === 'none') return;
+
+      const pulse = 0.5 + 0.5 * Math.sin((tut.focusPulse || 0) * 3.4);
+      const targets = [];
+
+      if (target === 'emitter' && this.emitter) {
+        targets.push({
+          x: this.emitter.position.x,
+          y: this.emitter.position.y,
+          r: (this.emitter.radius || 20) + 12 + pulse * 4,
+          color: 'rgba(34, 211, 238, 0.72)',
+          label: 'EMITTER',
+        });
+      } else if (target === 'movable_bumper' || target === 'bumper') {
+        const movable = this.bumpers.find(
+          (b) => b.isMovable() && (typeof b.isLocked !== 'function' || !b.isLocked())
+        );
+        if (movable) {
+          targets.push({
+            x: movable.position.x,
+            y: movable.position.y,
+            r: ((this.board && this.board.cellSize) || 64) * 0.44 + pulse * 4,
+            color: 'rgba(56, 189, 248, 0.72)',
+            label: 'MOVABLE BUMPER',
+          });
+        }
+      } else if (target === 'receiver' && this.receiver) {
+        targets.push({
+          x: this.receiver.position.x,
+          y: this.receiver.position.y,
+          r: ((this.board && this.board.cellSize) || 64) * 0.42 + pulse * 4,
+          color: 'rgba(52, 211, 153, 0.72)',
+          label: 'RECEIVER',
+        });
+      } else if (target === 'anode' && this.anodes.length > 0) {
+        const anode = this.anodes[0];
+        targets.push({
+          x: anode.position.x,
+          y: anode.position.y,
+          r: (anode.radius || 18) + 13 + pulse * 4,
+          color: 'rgba(245, 158, 11, 0.78)',
+          label: 'GLASS ANODE',
+        });
+      } else if (target === 'overview' || target === 'lab') {
+        if (this.emitter) {
+          targets.push({
+            x: this.emitter.position.x,
+            y: this.emitter.position.y,
+            r: (this.emitter.radius || 20) + 11 + pulse * 3,
+            color: 'rgba(34, 211, 238, 0.6)',
+            label: 'EMITTER',
+          });
+        }
+        const movable = this.bumpers.find((b) => b.isMovable());
+        if (movable) {
+          targets.push({
+            x: movable.position.x,
+            y: movable.position.y,
+            r: ((this.board && this.board.cellSize) || 64) * 0.42 + pulse * 3,
+            color: 'rgba(167, 139, 250, 0.62)',
+            label: 'BUMPER',
+          });
+        }
+        if (this.receiver) {
+          targets.push({
+            x: this.receiver.position.x,
+            y: this.receiver.position.y,
+            r: ((this.board && this.board.cellSize) || 64) * 0.4 + pulse * 3,
+            color: 'rgba(52, 211, 153, 0.6)',
+            label: 'RECEIVER',
+          });
+        }
+      }
+
+      if (targets.length === 0) return;
+
+      ctx.save();
+      for (let i = 0; i < targets.length; i++) {
+        const item = targets[i];
+        ctx.beginPath();
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -(tut.focusPulse || 0) * 18;
+        ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
+        ctx.strokeStyle = item.color;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.label, item.x, item.y - item.r - 6);
+      }
+      ctx.restore();
+    }
+
     renderEffects(ctx) {
       if (!this.isInitialized) return;
 
@@ -1995,6 +2159,9 @@
 
       // Subtle predicted outgoing reflection preview when a bumper is selected or dragged
       this.renderBumperReflectionPreview(ctx);
+
+      // Interactive tutorial target highlight halo
+      this.renderTutorialGuidance(ctx);
 
       for (let i = 0; i < this.effects.length; i++) {
         const effect = this.effects[i];

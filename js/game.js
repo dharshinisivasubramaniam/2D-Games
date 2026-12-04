@@ -14,7 +14,8 @@
       gameplayScene,
       progressManager,
       settingsManager,
-      audioManager
+      audioManager,
+      tutorialManager
     ) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
@@ -32,14 +33,23 @@
       this.audio =
         audioManager ||
         (ns.AudioManager ? new ns.AudioManager(config) : null);
+      this.tutorialManager =
+        tutorialManager ||
+        (ns.TutorialManager ? new ns.TutorialManager(config, this.settingsManager) : null);
 
       this.state = config.createInitialState();
       this.hydrateProgressState(true);
       this.hydrateSettingsState();
+      this.hydrateTutorialState(true);
       this.validScreens = new Set(Object.values(config.SCREENS));
 
       if (this.scene && typeof this.scene.setAudioManager === 'function') {
         this.scene.setAudioManager(this.audio);
+      }
+      if (this.scene && typeof this.scene.setTutorialActionHandler === 'function') {
+        this.scene.setTutorialActionHandler((actionName, meta) => {
+          this.handleTutorialPlayerAction(actionName, meta);
+        });
       }
       if (this.audio && typeof this.audio.applySettings === 'function') {
         this.audio.applySettings(this.state.settings);
@@ -120,6 +130,198 @@
         ...this.state.settings,
         ...saved,
       };
+      if (this.tutorialManager && typeof this.tutorialManager.syncFromSettings === 'function') {
+        this.tutorialManager.syncFromSettings();
+      }
+    }
+
+    hydrateTutorialState(checkWelcome) {
+      if (!this.tutorialManager) return;
+      const t = this.tutorialManager.getState();
+      this.state.tutorialActive = t.active;
+      this.state.tutorialCompleted = t.completed;
+      this.state.tutorialSkipped = t.skipped;
+      this.state.tutorialPaused = t.paused;
+      this.state.tutorialStepIndex = t.stepIndex;
+      this.state.tutorialTotalSteps = t.totalSteps;
+      this.state.tutorialStepTitle = t.title;
+      this.state.tutorialStepInstruction = t.instruction;
+      this.state.tutorialActionLabel = t.actionLabel;
+      this.state.tutorialFocusTarget = t.focusTarget;
+      this.state.tutorialStepCompleted = t.stepCompleted;
+      this.state.tutorialKeys = [...t.keys];
+      this.state.settings.tutorialCompleted = t.completed;
+      this.state.settings.tutorialSkipped = t.skipped;
+
+      if (checkWelcome && this.state.currentScreen === this.config.SCREENS.MAIN_MENU) {
+        const progress = this.progressManager ? this.progressManager.getProgress() : null;
+        this.state.isWelcomeOpen = this.tutorialManager.shouldShowWelcome(progress);
+      }
+      if (this.scene && typeof this.scene.setTutorialGuidance === 'function') {
+        this.scene.setTutorialGuidance(t);
+      }
+    }
+
+    syncTutorialState(suppressNotify) {
+      if (!this.tutorialManager) return false;
+      const t = this.tutorialManager.getState();
+      const changed =
+        this.state.tutorialActive !== t.active ||
+        this.state.tutorialCompleted !== t.completed ||
+        this.state.tutorialSkipped !== t.skipped ||
+        this.state.tutorialPaused !== t.paused ||
+        this.state.tutorialStepIndex !== t.stepIndex ||
+        this.state.tutorialStepCompleted !== t.stepCompleted;
+
+      this.hydrateTutorialState(false);
+      if (changed && !suppressNotify) {
+        this.notifyStateChange();
+      }
+      return changed;
+    }
+
+    getChamberIntroData(levelId) {
+      const targetId = levelId || this.state.chamberIntroLevelId || this.state.currentLevel || 1;
+      if (this.tutorialManager && typeof this.tutorialManager.getChamberIntro === 'function') {
+        return this.tutorialManager.getChamberIntro(targetId);
+      }
+      return null;
+    }
+
+    openChamberIntro(levelId) {
+      const targetLevel = levelId || this.state.currentLevel || 1;
+      if (!this.isLevelUnlocked(targetLevel)) {
+        return false;
+      }
+      this.state.currentLevel = targetLevel;
+      this.state.chamberIntroLevelId = targetLevel;
+      this.state.isWelcomeOpen = false;
+      if (
+        this.state.settings &&
+        this.state.settings.showChamberIntros === false
+      ) {
+        return this.startGame(targetLevel);
+      }
+      this.state.isChamberIntroOpen = true;
+      this.notifyStateChange();
+      return true;
+    }
+
+    closeChamberIntro() {
+      if (!this.state.isChamberIntroOpen) return false;
+      this.state.isChamberIntroOpen = false;
+      this.notifyStateChange();
+      return true;
+    }
+
+    startChamberFromIntro(disableFutureIntros) {
+      if (disableFutureIntros) {
+        this.updateSetting('showChamberIntros', false);
+      }
+      const targetId = this.state.chamberIntroLevelId || this.state.currentLevel || 1;
+      this.state.isChamberIntroOpen = false;
+      return this.startGame(targetId);
+    }
+
+    startTutorial() {
+      if (!this.tutorialManager) return false;
+      this.state.isWelcomeOpen = false;
+      this.state.isChamberIntroOpen = false;
+      this.state.isSettingsOpen = false;
+      this.state.currentLevel = 1;
+      this.tutorialManager.startTutorial();
+      this.hydrateTutorialState(false);
+
+      if (this.scene) {
+        this.scene.initializeLevel(this.config.LEVELS[0]);
+        if (typeof this.scene.setTutorialGuidance === 'function') {
+          this.scene.setTutorialGuidance(this.tutorialManager.getState());
+        }
+      }
+      if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
+        this.syncGameplayTelemetry(true);
+        this.notifyStateChange();
+      } else {
+        this.transitionTo(this.config.SCREENS.GAMEPLAY);
+      }
+      return true;
+    }
+
+    restartTutorial() {
+      return this.startTutorial();
+    }
+
+    continueTutorialStep() {
+      if (!this.tutorialManager) return false;
+      const step = this.tutorialManager.getCurrentStep();
+      if (step && step.type === 'complete') {
+        return this.finishTutorialToChamber(1);
+      }
+      const moved = this.tutorialManager.continueStep();
+      if (moved) {
+        this.syncTutorialState(false);
+      }
+      return moved;
+    }
+
+    skipTutorialStep() {
+      if (!this.tutorialManager) return false;
+      const moved = this.tutorialManager.skipStep();
+      if (moved) {
+        this.syncTutorialState(false);
+      }
+      return moved;
+    }
+
+    skipTutorial() {
+      if (!this.tutorialManager) return false;
+      this.tutorialManager.skipTutorial();
+      this.state.isWelcomeOpen = false;
+      this.hydrateTutorialState(false);
+      if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
+        this.returnToMenu();
+      } else {
+        this.notifyStateChange();
+      }
+      return true;
+    }
+
+    exitTutorial() {
+      if (!this.tutorialManager) return false;
+      this.tutorialManager.exitTutorial();
+      this.hydrateTutorialState(false);
+      if (this.state.currentScreen === this.config.SCREENS.GAMEPLAY) {
+        this.returnToMenu();
+      } else {
+        this.notifyStateChange();
+      }
+      return true;
+    }
+
+    finishTutorialToChamber(levelId) {
+      if (this.tutorialManager) {
+        this.tutorialManager.completeTutorial();
+        this.hydrateTutorialState(false);
+      }
+      const targetId = levelId || 1;
+      if (this.state.settings && this.state.settings.showChamberIntros) {
+        this.transitionTo(this.config.SCREENS.MAIN_MENU);
+        this.openChamberIntro(targetId);
+        return true;
+      }
+      return this.startGame(targetId);
+    }
+
+    handleTutorialPlayerAction(actionName, meta) {
+      if (!this.tutorialManager || !this.tutorialManager.isActive()) return false;
+      const advanced = this.tutorialManager.recordPlayerAction(actionName, meta);
+      if (advanced) {
+        if (this.audio && typeof this.audio.playSound === 'function') {
+          this.audio.playSound('menu_nav');
+        }
+        this.syncTutorialState(false);
+      }
+      return advanced;
     }
 
     playUiSound(type) {
@@ -239,6 +441,10 @@
             }
             this.scene.destroyGameplay();
           }
+          if (this.tutorialManager && this.tutorialManager.isActive()) {
+            this.tutorialManager.exitTutorial();
+            this.hydrateTutorialState(false);
+          }
           if (this.audio && typeof this.audio.stopSceneAudio === 'function') {
             this.audio.stopSceneAudio();
           }
@@ -248,12 +454,18 @@
         case SCREENS.GAMEPLAY: {
           this.state.gameStarted = true;
           this.state.isPaused = false;
+          this.state.isWelcomeOpen = false;
+          this.state.isChamberIntroOpen = false;
           const levelConfig = this.getActiveLevelConfig();
           if (this.scene && (!this.scene.isInitialized || previousScreen !== SCREENS.PAUSED)) {
             this.scene.initializeLevel(levelConfig);
           }
           if (this.scene && typeof this.scene.setGameplayActive === 'function') {
             this.scene.setGameplayActive(!this.state.isSettingsOpen);
+          }
+          if (this.tutorialManager && this.tutorialManager.isActive()) {
+            this.tutorialManager.setPaused(Boolean(this.state.isSettingsOpen));
+            this.hydrateTutorialState(false);
           }
           if (this.audio) {
             this.audio.setPaused(Boolean(this.state.isSettingsOpen));
@@ -273,6 +485,10 @@
         case SCREENS.LEVEL_COMPLETE:
           this.state.isPaused = true;
           this.state.isSettingsOpen = false;
+          if (this.tutorialManager && this.tutorialManager.isActive()) {
+            this.tutorialManager.setPaused(true);
+            this.hydrateTutorialState(false);
+          }
           if (this.scene && typeof this.scene.setGameplayActive === 'function') {
             this.scene.setGameplayActive(false);
           }
@@ -290,6 +506,10 @@
 
         case SCREENS.PAUSED:
           this.state.isPaused = true;
+          if (this.tutorialManager && this.tutorialManager.isActive()) {
+            this.tutorialManager.setPaused(true);
+            this.hydrateTutorialState(false);
+          }
           if (this.scene) {
             if (typeof this.scene.setGameplayActive === 'function') {
               this.scene.setGameplayActive(false);
@@ -308,6 +528,10 @@
         case SCREENS.GAME_OVER:
           this.state.isPaused = true;
           this.state.isSettingsOpen = false;
+          if (this.tutorialManager && this.tutorialManager.isActive()) {
+            this.tutorialManager.setPaused(true);
+            this.hydrateTutorialState(false);
+          }
           if (this.scene && typeof this.scene.setGameplayActive === 'function') {
             this.scene.setGameplayActive(false);
           }
@@ -363,6 +587,8 @@
       this.state.isNewBestScore = false;
       this.state.isSettingsOpen = false;
       this.state.isResetConfirmOpen = false;
+      this.state.isWelcomeOpen = false;
+      this.state.isChamberIntroOpen = false;
       if (this.progressManager) {
         this.progressManager.setLastPlayedLevel(targetLevel);
       }
@@ -665,6 +891,10 @@
             next
         );
       }
+      if (this.tutorialManager && this.tutorialManager.isActive()) {
+        this.tutorialManager.setPaused(Boolean(this.state.isPaused || next));
+        this.hydrateTutorialState(false);
+      }
       if (next && this.scene) {
         this.scene.cancelDrag();
       }
@@ -703,6 +933,14 @@
       }
       if (this.state.isSettingsOpen) {
         this.setSettingsOpen(false);
+        return;
+      }
+      if (this.state.isChamberIntroOpen) {
+        this.closeChamberIntro();
+        return;
+      }
+      if (this.state.isWelcomeOpen) {
+        this.skipTutorial();
         return;
       }
 
@@ -800,6 +1038,12 @@
         !this.state.isPaused &&
         !this.state.isSettingsOpen
       ) {
+        if (this.tutorialManager && this.tutorialManager.isActive()) {
+          this.tutorialManager.update(deltaTime);
+          if (typeof this.scene.setTutorialGuidance === 'function') {
+            this.scene.setTutorialGuidance(this.tutorialManager.getState());
+          }
+        }
         this.scene.updateGameplay(deltaTime, this.input);
         this.syncGameplayTelemetry(false);
       }

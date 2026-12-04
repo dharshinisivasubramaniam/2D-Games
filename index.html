@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <script src="js/config.js" defer></script>
   <script src="js/storage.js" defer></script>
+  <script src="js/tutorial.js" defer></script>
   <script src="js/audio.js" defer></script>
   <script src="js/input.js" defer></script>
   <script src="js/board.js" defer></script>
@@ -164,6 +165,9 @@
               </span>
               <span class="play-btn__text">PLAY</span>
             </button>
+            <button id="btn-replay-tutorial" class="secondary-btn menu-tutorial-btn" type="button">
+              TRAINING
+            </button>
           </div>
 
           <div class="level-section" aria-labelledby="level-select-heading">
@@ -255,6 +259,107 @@
         </div>
       </section>
 
+      <!-- First-Time Welcome Onboarding Overlay -->
+      <section id="welcome-screen" class="screen-overlay screen-overlay--modal screen-overlay--top is-hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-hidden="true">
+        <div class="modal-card modal-card--welcome">
+          <p class="modal-eyebrow welcome-eyebrow">NEW RESEARCHER ONBOARDING // SECTOR 04</p>
+          <h2 id="welcome-title" class="modal-title welcome-title">WELCOME TO LASER VIADUCT</h2>
+          <p class="modal-desc">
+            Calibrate high-energy optical emitters, align reflective bumpers, and route the beam into the vacuum receiver while keeping sensitive glass anodes below thermal overload.
+          </p>
+          <div class="welcome-pillars">
+            <div class="welcome-pillar">
+              <span class="welcome-pillar__tag">01 // EMITTER</span>
+              <span class="welcome-pillar__desc">Aim along 8 precision vacuum orientations</span>
+            </div>
+            <div class="welcome-pillar">
+              <span class="welcome-pillar__tag">02 // BUMPERS</span>
+              <span class="welcome-pillar__desc">Reposition &amp; rotate reflective mirrors</span>
+            </div>
+            <div class="welcome-pillar">
+              <span class="welcome-pillar__tag">03 // ANODES</span>
+              <span class="welcome-pillar__desc">Protect tungsten glass tubes from heat</span>
+            </div>
+          </div>
+          <div class="modal-actions welcome-actions">
+            <button id="btn-start-training" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">START TRAINING</span>
+            </button>
+            <button id="btn-skip-training" class="secondary-btn" type="button">SKIP TRAINING</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chamber Intro Briefing Overlay -->
+      <section id="chamber-intro-screen" class="screen-overlay screen-overlay--modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="intro-chamber-title" aria-hidden="true">
+        <div class="modal-card modal-card--intro">
+          <div class="intro-top-row">
+            <span id="intro-chamber-code" class="intro-code-badge">CH-01</span>
+            <span id="intro-difficulty-badge" class="intro-diff-badge">CALIBRATION</span>
+          </div>
+          <h2 id="intro-chamber-title" class="modal-title">CHAMBER 01 &mdash; IGNITION CALIBRATION</h2>
+          <div class="intro-detail-block">
+            <span class="intro-detail-label">OBJECTIVE</span>
+            <p id="intro-objective" class="intro-detail-text">Route the laser beam cleanly into the receiver aperture.</p>
+          </div>
+          <div class="intro-detail-block">
+            <span class="intro-detail-label">ACTIVE SYSTEM FOCUS</span>
+            <p id="intro-mechanic" class="intro-detail-text">Rotate the emitter, position movable bumpers, and monitor nearby glass anodes.</p>
+          </div>
+          <label class="setting-row setting-row--compact" for="toggle-intro-skip-future">
+            <span class="setting-info">
+              <span class="setting-name">Skip future chamber briefings</span>
+              <span class="setting-hint">Can be re-enabled anytime inside Lab Settings</span>
+            </span>
+            <input id="toggle-intro-skip-future" class="toggle-input" type="checkbox" />
+          </label>
+          <div class="modal-actions">
+            <button id="btn-start-chamber" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">ENTER CHAMBER</span>
+            </button>
+            <button id="btn-skip-chamber-intro" class="secondary-btn" type="button">CLOSE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Contextual Interactive Tutorial HUD -->
+      <aside id="hud-tutorial-panel" class="hud-tutorial-panel is-hidden" aria-live="polite" aria-hidden="true">
+        <div class="hud-tutorial-head">
+          <span id="hud-tutorial-badge" class="hud-tutorial-badge">TRAINING 1/7</span>
+          <span id="hud-tutorial-title" class="hud-tutorial-title">MEET THE LABORATORY</span>
+          <span id="hud-tutorial-action" class="hud-tutorial-action">READ BRIEFING</span>
+        </div>
+        <p id="hud-tutorial-instruction" class="hud-tutorial-instruction">
+          Inspect the optical emitter, reflective bumpers, and vacuum receiver.
+        </p>
+        <div class="hud-tutorial-foot">
+          <span id="hud-tutorial-keys" class="hud-tutorial-keys"><kbd>CONTINUE</kbd></span>
+          <div class="hud-tutorial-controls">
+            <button id="btn-tutorial-continue" class="tutorial-btn tutorial-btn--primary" type="button">CONTINUE</button>
+            <button id="btn-tutorial-skip-step" class="tutorial-btn" type="button">SKIP STEP</button>
+            <button id="btn-tutorial-exit" class="tutorial-btn tutorial-btn--ghost" type="button">EXIT</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Tutorial Complete Overlay -->
+      <section id="tutorial-complete-screen" class="screen-overlay screen-overlay--modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-complete-title" aria-hidden="true">
+        <div class="modal-card modal-card--compact modal-card--complete">
+          <p class="modal-eyebrow complete-eyebrow">TRAINING CERTIFIED</p>
+          <h2 id="tutorial-complete-title" class="modal-title">CALIBRATION COMPLETE</h2>
+          <p class="modal-desc">
+            You have mastered emitter orientation, bumper optics, receiver alignment, and anode thermal awareness. Proceed to Chamber 01 for live operation.
+          </p>
+          <div class="modal-actions complete-actions">
+            <button id="btn-tutorial-to-ch01" class="play-btn play-btn--compact" type="button">
+              <span class="play-btn__text">START CH-01</span>
+            </button>
+            <button id="btn-tutorial-replay" class="secondary-btn" type="button">REPLAY TRAINING</button>
+            <button id="btn-tutorial-menu" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
       <!-- Settings Modal -->
       <section id="settings-modal" class="screen-overlay screen-overlay--modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
         <div class="modal-card modal-card--settings">
@@ -338,6 +443,26 @@
                 </div>
                 <input id="slider-sfx-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="80" aria-label="Sound Effects Volume" />
               </div>
+            </div>
+
+            <div class="settings-section-header">ONBOARDING &amp; GUIDANCE</div>
+
+            <label class="setting-row" for="toggle-chamber-intros">
+              <span class="setting-info">
+                <span class="setting-name">Chamber Briefings</span>
+                <span class="setting-hint">Show tactical briefing card before launching each chamber</span>
+              </span>
+              <input id="toggle-chamber-intros" class="toggle-input" type="checkbox" checked />
+            </label>
+
+            <div class="setting-row setting-row--action">
+              <span class="setting-info">
+                <span class="setting-name">Interactive Training</span>
+                <span class="setting-hint">Replay the guided calibration walkthrough from Step 1</span>
+              </span>
+              <button id="btn-settings-replay-tutorial" class="secondary-btn settings-action-btn" type="button">
+                REPLAY TRAINING
+              </button>
             </div>
           </div>
 

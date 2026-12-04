@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 13: Immersive audio system, ambient lab soundscape, and sound effects.
+ * Phase 14: Interactive tutorial, chamber introductions, and player onboarding.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.13.0',
-    PHASE_LABEL: 'PHASE 13 — IMMERSIVE AUDIO SYSTEM & SOUND EFFECTS',
+    VERSION: '0.14.0',
+    PHASE_LABEL: 'PHASE 14 — INTERACTIVE TUTORIAL & PLAYER ONBOARDING SYSTEM',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,
@@ -90,6 +90,117 @@
       AMBIENT_FADE_DURATION: 0.45,
       TRANSITION_DURATION: 0.18,
       MAX_CONCURRENT_SFX: 10,
+    }),
+
+    TUTORIAL: Object.freeze({
+      ENABLED: true,
+      TOTAL_STEPS: 7,
+      STEPS: Object.freeze([
+        Object.freeze({
+          id: 1,
+          code: '01',
+          key: 'MEET_LAB',
+          title: 'MEET THE LABORATORY',
+          instruction: 'Observe the cyan emitter, angled bumpers, and target receiver aperture across the chasm.',
+          actionLabel: 'Click Continue to begin calibration',
+          type: 'acknowledge',
+          focusTarget: 'overview',
+          keys: ['CONTINUE'],
+        }),
+        Object.freeze({
+          id: 2,
+          code: '02',
+          key: 'CONTROL_EMITTER',
+          title: 'CONTROL THE EMITTER',
+          instruction: 'Click the emitter and rotate its beam using Q, E, or Arrow keys.',
+          actionLabel: 'Rotate the emitter at least once',
+          type: 'action',
+          requiredEvent: 'emitter_rotate',
+          focusTarget: 'emitter',
+          keys: ['CLICK', 'Q', 'E', 'ARROWS'],
+        }),
+        Object.freeze({
+          id: 3,
+          code: '03',
+          key: 'MOVE_BUMPER',
+          title: 'POSITION THE BUMPER',
+          instruction: 'Drag the movable bumper onto another valid platform tile. Chasm cells are blocked.',
+          actionLabel: 'Move the movable bumper to a valid cell',
+          type: 'action',
+          requiredEvent: 'bumper_move',
+          focusTarget: 'movable_bumper',
+          keys: ['DRAG'],
+        }),
+        Object.freeze({
+          id: 4,
+          code: '04',
+          key: 'ROTATE_BUMPER',
+          title: 'ROTATE A BUMPER',
+          instruction: 'Select the movable bumper and press R to rotate CW or Shift + R for CCW.',
+          actionLabel: 'Rotate the movable bumper once',
+          type: 'action',
+          requiredEvent: 'bumper_rotate',
+          focusTarget: 'movable_bumper',
+          keys: ['R', 'SHIFT+R'],
+        }),
+        Object.freeze({
+          id: 5,
+          code: '05',
+          key: 'CONNECT_RECEIVER',
+          title: 'CONNECT THE RECEIVER',
+          instruction: 'Aim the emitter upward and align the bumper so the beam enters the top of the receiver.',
+          actionLabel: 'Connect the laser beam to the receiver',
+          type: 'action',
+          requiredEvent: 'receiver_connected',
+          focusTarget: 'receiver',
+          keys: ['DRAG', 'R'],
+        }),
+        Object.freeze({
+          id: 6,
+          code: '06',
+          key: 'THERMAL_HAZARDS',
+          title: 'THERMAL CONTAINMENT',
+          instruction: 'Glass anodes absorb heat from direct beams. Keep Warning and Critical zones below 100°C.',
+          actionLabel: 'Acknowledge thermal hazard briefing',
+          type: 'acknowledge',
+          focusTarget: 'anode',
+          keys: ['CONTINUE'],
+        }),
+        Object.freeze({
+          id: 7,
+          code: '07',
+          key: 'COMPLETE_TRAINING',
+          title: 'TRAINING COMPLETE',
+          instruction: 'Optics calibration certified across emitter routing, bumper mechanics, and thermal safety.',
+          actionLabel: 'Continue to Chamber 01 or replay training',
+          type: 'complete',
+          focusTarget: 'overview',
+          keys: [],
+        }),
+      ]),
+    }),
+
+    CHAMBER_INTROS: Object.freeze({
+      1: Object.freeze({
+        objective: 'Redirect the coherent beam across the central chasm into the upper receiver aperture.',
+        hazard: '1 Glass Anode thermal monitor above the primary reflector column.',
+      }),
+      2: Object.freeze({
+        objective: 'Bridge two vacuum chasms by positioning your relay bumper along the upper viaduct lane.',
+        hazard: 'Dual fixed mirrors with two flanking Glass Anodes near relay paths.',
+      }),
+      3: Object.freeze({
+        objective: 'Synchronize two movable reflectors around an angled vault and locked corner mounts.',
+        hazard: 'Higher thermal buildup along the central platform column.',
+      }),
+      4: Object.freeze({
+        objective: 'Thread a split multi-chasm viaduct using precision reflection alignment.',
+        hazard: 'Three sensitive Glass Anodes guard the lower bypass corridor.',
+      }),
+      5: Object.freeze({
+        objective: 'Complete the master optical array across four chasms to energize the Final Aperture.',
+        hazard: 'Three high-rate Glass Anodes and five total reflectors demand exact routing.',
+      }),
     }),
 
     THERMAL: Object.freeze({
@@ -356,6 +467,21 @@
         bumperFeedbackMessage: '',
         bumperHasReflection: false,
         bumperReflectionAngleDeg: null,
+        isWelcomeOpen: false,
+        isChamberIntroOpen: false,
+        chamberIntroLevelId: 1,
+        tutorialActive: false,
+        tutorialCompleted: false,
+        tutorialSkipped: false,
+        tutorialPaused: false,
+        tutorialStepIndex: 0,
+        tutorialTotalSteps: 7,
+        tutorialStepTitle: '',
+        tutorialStepInstruction: '',
+        tutorialActionLabel: '',
+        tutorialFocusTarget: 'none',
+        tutorialStepCompleted: false,
+        tutorialKeys: [],
         score: initialScore,
         settings: {
           showGrid: true,
@@ -366,6 +492,10 @@
           effectsVolume: 0.8,
           ambientAudio: true,
           muted: false,
+          tutorialCompleted: false,
+          tutorialSkipped: false,
+          showOnboarding: true,
+          showChamberIntros: true,
         },
       };
     },

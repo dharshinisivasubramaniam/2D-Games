@@ -417,6 +417,10 @@
           ? Boolean(audioCfg.DEFAULT_AMBIENT_ENABLED)
           : true,
         muted: Boolean(audioCfg.DEFAULT_MUTED),
+        tutorialCompleted: false,
+        tutorialSkipped: false,
+        showOnboarding: true,
+        showChamberIntros: true,
       };
     }
 
@@ -437,6 +441,22 @@
         ambientAudio:
           raw.ambientAudio !== undefined ? Boolean(raw.ambientAudio) : defaults.ambientAudio,
         muted: raw.muted !== undefined ? Boolean(raw.muted) : defaults.muted,
+        tutorialCompleted:
+          raw.tutorialCompleted !== undefined
+            ? Boolean(raw.tutorialCompleted)
+            : defaults.tutorialCompleted,
+        tutorialSkipped:
+          raw.tutorialSkipped !== undefined
+            ? Boolean(raw.tutorialSkipped)
+            : defaults.tutorialSkipped,
+        showOnboarding:
+          raw.showOnboarding !== undefined
+            ? Boolean(raw.showOnboarding)
+            : defaults.showOnboarding,
+        showChamberIntros:
+          raw.showChamberIntros !== undefined
+            ? Boolean(raw.showChamberIntros)
+            : defaults.showChamberIntros,
       };
     }
 
