@@ -274,6 +274,11 @@
       el.introChamberCode = document.getElementById('intro-chamber-code');
       el.introChamberTitle = document.getElementById('intro-chamber-title');
       el.introDifficultyBadge = document.getElementById('intro-difficulty-badge');
+      el.introDifficultyDesc = document.getElementById('intro-difficulty-desc');
+      el.introStatGrid = document.getElementById('intro-stat-grid');
+      el.introStatOptics = document.getElementById('intro-stat-optics');
+      el.introStatAnodes = document.getElementById('intro-stat-anodes');
+      el.introStatRoute = document.getElementById('intro-stat-route');
       el.introObjective = document.getElementById('intro-objective');
       el.introMechanic = document.getElementById('intro-mechanic');
       el.toggleIntroSkipFuture = document.getElementById('toggle-intro-skip-future');
@@ -825,6 +830,13 @@
           if (el.introChamberTitle) {
             el.introChamberTitle.textContent = `${intro.code || 'CH-01'} — ${String(intro.name || '').toUpperCase()}`;
           }
+          if (el.introDifficultyDesc) {
+            el.introDifficultyDesc.textContent = String(intro.difficultyDescription || '');
+          }
+          if (el.introStatGrid) el.introStatGrid.textContent = String(intro.gridLabel || '9×5');
+          if (el.introStatOptics) el.introStatOptics.textContent = String(intro.bumperSummary || '1 MOV / 1 FIX');
+          if (el.introStatAnodes) el.introStatAnodes.textContent = String(intro.anodeSummary || '1 ANODE');
+          if (el.introStatRoute) el.introStatRoute.textContent = String(intro.bounceSummary || '2+ BOUNCES');
           if (el.introObjective) el.introObjective.textContent = String(intro.objective || '');
           if (el.introMechanic) el.introMechanic.textContent = String(intro.hazard || '');
         }

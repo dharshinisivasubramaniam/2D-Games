@@ -167,6 +167,12 @@
       this.levelConfig = levelConfig || this.config.LEVELS[0];
       this.sceneTime = 0;
 
+      if (typeof ns.validateLevelConfig === 'function') {
+        this.levelValidation = ns.validateLevelConfig(this.levelConfig, this.config);
+      } else {
+        this.levelValidation = null;
+      }
+
       if (!this.board && ns.PuzzleBoard) {
         this.board = new ns.PuzzleBoard(this.config);
       }

@@ -1852,6 +1852,45 @@ body {
   color: #c4b5fd;
 }
 
+.intro-diff-desc {
+  margin: -4px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.38;
+  color: var(--text-secondary);
+}
+
+.intro-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.intro-stat-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  text-align: left;
+}
+
+.intro-stat-chip__label {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.intro-stat-chip__val {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cyan-electric);
+}
+
 .intro-detail-block {
   width: 100%;
   padding: 10px 12px;
@@ -2142,6 +2181,10 @@ body {
 
   .welcome-pillars {
     grid-template-columns: 1fr;
+  }
+
+  .intro-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hud-tutorial-panel {

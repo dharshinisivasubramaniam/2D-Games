@@ -292,16 +292,17 @@ function runTests() {
       1: [{ idx: 0, col: 1, row: 1, rotation: 135 }],
       2: [{ idx: 1, col: 4, row: 1, rotation: 135 }],
       3: [
-        { idx: 0, col: 1, row: 0, rotation: 135 },
-        { idx: 2, col: 5, row: 3, rotation: 45 },
+        { idx: 1, col: 9, row: 4, rotation: 90 },
+        { idx: 2, col: 7, row: 6, rotation: 0 },
       ],
       4: [
         { idx: 1, col: 2, row: 5, rotation: 45 },
-        { idx: 2, col: 6, row: 5, rotation: 135 },
+        { idx: 4, col: 9, row: 0, rotation: 45 },
       ],
       5: [
         { idx: 1, col: 4, row: 0, rotation: 135 },
         { idx: 3, col: 7, row: 4, rotation: 45 },
+        { idx: 5, col: 11, row: 7, rotation: 135 },
       ],
     };
 

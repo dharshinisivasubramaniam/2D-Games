@@ -450,6 +450,172 @@
     }
   }
 
+  const VALID_DIRECTIONS = new Set([
+    'UP',
+    'UP_RIGHT',
+    'RIGHT',
+    'DOWN_RIGHT',
+    'DOWN',
+    'DOWN_LEFT',
+    'LEFT',
+    'UP_LEFT',
+  ]);
+
+  function isIntInRange(val, min, max) {
+    return typeof val === 'number' && Number.isInteger(val) && val >= min && val <= max;
+  }
+
+  function validateLevelConfig(levelConfig, _config) {
+    const errors = [];
+    const warnings = [];
+    if (!levelConfig || typeof levelConfig !== 'object') {
+      return { valid: false, errors: ['Level configuration object is missing'], warnings, stats: null };
+    }
+
+    const board = levelConfig.board || {};
+    const rows = board.rows;
+    const cols = board.cols;
+    if (!isIntInRange(rows, 3, 24) || !isIntInRange(cols, 3, 24)) {
+      errors.push('Invalid board dimensions');
+      return { valid: false, errors, warnings, stats: null };
+    }
+
+    const chasmCells = new Set();
+    let chasmCount = 0;
+    const regions = Array.isArray(levelConfig.chasmRegions) ? levelConfig.chasmRegions : [];
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i];
+      if (
+        !r ||
+        !isIntInRange(r.col, 0, cols - 1) ||
+        !isIntInRange(r.row, 0, rows - 1) ||
+        !isIntInRange(r.width, 1, cols) ||
+        !isIntInRange(r.height, 1, rows) ||
+        r.col + r.width > cols ||
+        r.row + r.height > rows
+      ) {
+        errors.push(`Chasm region ${i} is out of board bounds`);
+        continue;
+      }
+      for (let rr = r.row; rr < r.row + r.height; rr++) {
+        for (let cc = r.col; cc < r.col + r.width; cc++) {
+          const key = `${cc},${rr}`;
+          if (!chasmCells.has(key)) {
+            chasmCells.add(key);
+            chasmCount += 1;
+          }
+        }
+      }
+    }
+
+    const occupied = new Map();
+    const registerEntity = (kind, entity) => {
+      if (!entity || !isIntInRange(entity.col, 0, cols - 1) || !isIntInRange(entity.row, 0, rows - 1)) {
+        errors.push(`${kind} position is out of bounds`);
+        return;
+      }
+      const key = `${entity.col},${entity.row}`;
+      if (chasmCells.has(key)) {
+        errors.push(`${kind} at (${key}) cannot be inside a chasm region`);
+      }
+      if (occupied.has(key)) {
+        errors.push(`${kind} overlaps existing ${occupied.get(key)} at (${key})`);
+      } else {
+        occupied.set(key, kind);
+      }
+    };
+
+    const emitter = levelConfig.emitter;
+    registerEntity('emitter', emitter);
+    if (emitter && emitter.direction && !VALID_DIRECTIONS.has(String(emitter.direction).toUpperCase())) {
+      errors.push(`Invalid emitter direction: ${emitter.direction}`);
+    }
+
+    const receiver = levelConfig.receiver;
+    registerEntity('receiver', receiver);
+    if (receiver) {
+      if (receiver.orientation && !VALID_DIRECTIONS.has(String(receiver.orientation).toUpperCase())) {
+        errors.push(`Invalid receiver orientation: ${receiver.orientation}`);
+      }
+      if (receiver.acceptedDirection && !VALID_DIRECTIONS.has(String(receiver.acceptedDirection).toUpperCase())) {
+        errors.push(`Invalid receiver acceptedDirection: ${receiver.acceptedDirection}`);
+      }
+      if (typeof receiver.angularTolerance !== 'number' || receiver.angularTolerance <= 0) {
+        errors.push('Receiver angularTolerance must be positive');
+      }
+    }
+
+    const bumpers = Array.isArray(levelConfig.bumpers) ? levelConfig.bumpers : [];
+    let movableCount = 0;
+    let fixedCount = 0;
+    for (let i = 0; i < bumpers.length; i++) {
+      const b = bumpers[i];
+      registerEntity(`bumper[${i}]`, b);
+      if (b) {
+        if (b.type === 'movable') movableCount += 1;
+        else if (b.type === 'fixed') fixedCount += 1;
+        else errors.push(`bumper[${i}] has invalid type "${b.type}"`);
+
+        if (typeof b.rotation !== 'number' || !Number.isFinite(b.rotation)) {
+          errors.push(`bumper[${i}] has invalid rotation`);
+        }
+      }
+    }
+    if (bumpers.length === 0) {
+      errors.push('Level must define at least one bumper');
+    } else if (movableCount === 0) {
+      warnings.push('Level has no movable bumpers');
+    }
+
+    const anodes = Array.isArray(levelConfig.anodes) ? levelConfig.anodes : [];
+    for (let i = 0; i < anodes.length; i++) {
+      const a = anodes[i];
+      registerEntity(`anode[${i}]`, a);
+      if (a) {
+        if (typeof a.heatingRate !== 'number' || a.heatingRate <= 0) {
+          errors.push(`anode[${i}] must have positive heatingRate`);
+        }
+        if (typeof a.coolingRate !== 'number' || a.coolingRate <= 0) {
+          errors.push(`anode[${i}] must have positive coolingRate`);
+        }
+      }
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+      warnings,
+      stats: {
+        rows,
+        cols,
+        cellCount: rows * cols,
+        chasmCount,
+        bumperCount: bumpers.length,
+        movableCount,
+        fixedCount,
+        anodeCount: anodes.length,
+      },
+    };
+  }
+
+  function validateAllLevels(config) {
+    const cfg = config || {};
+    const levels = Array.isArray(cfg.LEVELS) ? cfg.LEVELS : [];
+    const results = levels.map((lvl) => ({
+      id: lvl && lvl.id,
+      code: lvl && lvl.code,
+      ...validateLevelConfig(lvl, cfg),
+    }));
+    const valid = results.every((r) => r.valid);
+    return { valid, results };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { PuzzleBoard, validateLevelConfig, validateAllLevels };
+  }
+
   global.LaserViaduct = global.LaserViaduct || {};
   global.LaserViaduct.PuzzleBoard = PuzzleBoard;
-})(window);
+  global.LaserViaduct.validateLevelConfig = validateLevelConfig;
+  global.LaserViaduct.validateAllLevels = validateAllLevels;
+})(typeof window !== 'undefined' ? window : globalThis);

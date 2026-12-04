@@ -261,22 +261,40 @@
       }
       const intros = this.config.CHAMBER_INTROS || {};
       const custom = intros[lvl.id] || {};
-      const anodeCount = Array.isArray(lvl.anodes) ? lvl.anodes.length : 0;
+      const anodes = Array.isArray(lvl.anodes) ? lvl.anodes : [];
+      const bumpers = Array.isArray(lvl.bumpers) ? lvl.bumpers : [];
+      const movableCount = bumpers.filter((b) => b && b.type === 'movable').length;
+      const fixedCount = bumpers.length - movableCount;
+      const rows = lvl.board && lvl.board.rows ? lvl.board.rows : 5;
+      const cols = lvl.board && lvl.board.cols ? lvl.board.cols : 9;
       return {
         id: lvl.id,
         code: lvl.code || `CH-0${lvl.id}`,
         name: lvl.name || `Chamber ${lvl.id}`,
         subtitle: lvl.subtitle || '',
         difficulty: lvl.difficulty || 'Standard',
+        difficultyRank: lvl.difficultyRank || lvl.id || 1,
+        difficultyDescription:
+          custom.difficultyDescription ||
+          lvl.difficultyDescription ||
+          'Optical reflection and thermal safety calibration.',
         objective:
+          lvl.objective ||
           custom.objective ||
           `Align optics across ${lvl.subtitle || 'the chamber'} to energize the receiver.`,
         hazard:
           custom.hazard ||
-          (anodeCount > 0
-            ? `${anodeCount} Glass Anode thermal hazard(s) active.`
+          (anodes.length > 0
+            ? `${anodes.length} Glass Anode thermal hazard(s) active.`
             : 'Standard reflector calibration.'),
-        anodeCount,
+        gridLabel: `${cols}×${rows}`,
+        bumperSummary: `${movableCount} MOV / ${fixedCount} FIX`,
+        anodeSummary: `${anodes.length} ANODE${anodes.length === 1 ? '' : 'S'}`,
+        bounceSummary: `${lvl.targetBounces || bumpers.length}+ BOUNCES`,
+        anodeCount: anodes.length,
+        movableCount,
+        fixedCount,
+        parMoves: lvl.parMoves || movableCount || 1,
       };
     }
 

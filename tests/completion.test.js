@@ -436,8 +436,8 @@ function runTests() {
       [
         { id: 1, code: 'CH-01', rows: 5, cols: 9, rxCol: 7, rxRow: 3 },
         { id: 2, code: 'CH-02', rows: 6, cols: 10, rxCol: 9, rxRow: 4 },
-        { id: 3, code: 'CH-03', rows: 7, cols: 11, rxCol: 9, rxRow: 6 },
-        { id: 4, code: 'CH-04', rows: 7, cols: 12, rxCol: 10, rxRow: 5 },
+        { id: 3, code: 'CH-03', rows: 7, cols: 11, rxCol: 5, rxRow: 4 },
+        { id: 4, code: 'CH-04', rows: 7, cols: 12, rxCol: 10, rxRow: 2 },
         { id: 5, code: 'CH-05', rows: 8, cols: 12, rxCol: 10, rxRow: 7 },
       ]
     );
