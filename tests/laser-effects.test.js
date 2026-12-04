@@ -157,7 +157,7 @@ function runTests() {
   {
     assert.ok(CONFIG.EFFECTS, 'CONFIG.EFFECTS defined');
     assert.ok(typeof CONFIG.VERSION === 'string' && /^\d+\.\d+\.\d+$/.test(CONFIG.VERSION));
-    assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && CONFIG.PHASE_LABEL.includes('PHASE'));
+    assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && (CONFIG.PHASE_LABEL.includes('PHASE') || CONFIG.PHASE_LABEL === 'FINAL RELEASE'));
 
     const beam = new LaserBeam(CONFIG);
     assert.strictEqual(beam.coreWidth, CONFIG.LASER.CORE_WIDTH);

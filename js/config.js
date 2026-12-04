@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 19: Final quality pass, cross-device input hardening, and bug fixes.
+ * Release v1.0.0: Final release configuration, five balanced chambers, audio, onboarding, and achievements.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.19.0',
-    PHASE_LABEL: 'PHASE 19 — FINAL TESTING & BUG FIXES',
+    VERSION: '1.0.0',
+    PHASE_LABEL: 'FINAL RELEASE',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,

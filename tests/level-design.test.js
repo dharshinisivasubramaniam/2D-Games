@@ -146,7 +146,7 @@ function test(name, fn) {
 test('01 Version, phase label, and five chamber configs are configured', () => {
   assert.strictEqual(typeof CONFIG.VERSION, 'string');
   assert.ok(CONFIG.VERSION.length > 0);
-  assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && CONFIG.PHASE_LABEL.includes('PHASE'));
+  assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && (CONFIG.PHASE_LABEL.includes('PHASE') || CONFIG.PHASE_LABEL === 'FINAL RELEASE'));
   assert.strictEqual(CONFIG.LEVELS.length, 5);
 });
 

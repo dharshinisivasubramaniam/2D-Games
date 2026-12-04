@@ -142,7 +142,7 @@ function test(name, fn) {
 test('01 Version, phase label, and achievement definitions exist', () => {
   assert.strictEqual(typeof CONFIG.VERSION, 'string');
   assert.ok(CONFIG.VERSION.length > 0);
-  assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && CONFIG.PHASE_LABEL.includes('PHASE'));
+  assert.ok(typeof CONFIG.PHASE_LABEL === 'string' && (CONFIG.PHASE_LABEL.includes('PHASE') || CONFIG.PHASE_LABEL === 'FINAL RELEASE'));
   assert.ok(Array.isArray(CONFIG.ACHIEVEMENTS) && CONFIG.ACHIEVEMENTS.length === 10);
   assert.ok(CONFIG.STORAGE.ACHIEVEMENTS_KEY);
 });
