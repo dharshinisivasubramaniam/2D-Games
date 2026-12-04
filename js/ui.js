@@ -27,6 +27,9 @@
       this.handlers = handlers;
       this.elements = this.cacheElements();
       this.lastRenderedLevelSignature = '';
+      this.lastBumperControlsMode = '';
+      this.lastTutorialKeysSig = '';
+      this.listenersBound = false;
       this.bindEvents();
       this.setFooterMetadata();
     }
@@ -109,6 +112,8 @@
     }
 
     bindEvents() {
+      if (this.listenersBound) return;
+      this.listenersBound = true;
       const el = this.elements;
 
       el.btnPlay.addEventListener('click', () => {
@@ -750,9 +755,13 @@
         this.elements.hudBumperStatus.textContent = rawPlacement;
       }
       if (this.elements.hudBumperControls) {
-        this.elements.hudBumperControls.innerHTML = isBumperLocked
-          ? 'FIXED MOUNT'
-          : '<kbd>R</kbd> <kbd>SHIFT+R</kbd> Rotate';
+        const nextMode = isBumperLocked ? 'LOCKED' : 'MOVABLE';
+        if (this.lastBumperControlsMode !== nextMode) {
+          this.lastBumperControlsMode = nextMode;
+          this.elements.hudBumperControls.innerHTML = isBumperLocked
+            ? 'FIXED MOUNT'
+            : '<kbd>R</kbd> <kbd>SHIFT+R</kbd> Rotate';
+        }
       }
 
       if (this.elements.btnPause) {
@@ -973,9 +982,13 @@
         }
         if (el.hudTutorialKeys) {
           const keys = Array.isArray(state.tutorialKeys) ? state.tutorialKeys : [];
-          el.hudTutorialKeys.innerHTML = keys
-            .map((key) => `<kbd>${String(key).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</kbd>`)
-            .join(' ');
+          const keySig = keys.join('|');
+          if (this.lastTutorialKeysSig !== keySig) {
+            this.lastTutorialKeysSig = keySig;
+            el.hudTutorialKeys.innerHTML = keys
+              .map((key) => `<kbd>${String(key).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</kbd>`)
+              .join(' ');
+          }
         }
         if (el.btnTutorialContinue) {
           const canContinue = Boolean(

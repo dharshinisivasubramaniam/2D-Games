@@ -205,10 +205,44 @@
       this.elapsedTime = 0;
       this.pulsePhase = 0;
       this.successBoost = 0;
+      this._pulsePool = [];
+      this._pulsesOut = [];
+      this._pulseSprite = null;
+      this._pulseSpriteChecked = false;
 
       if (opts.origin || opts.direction) {
         this.initialize(opts);
       }
+    }
+
+    ensurePulseSprite() {
+      if (this._pulseSpriteChecked) return this._pulseSprite;
+      this._pulseSpriteChecked = true;
+      if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return null;
+      }
+      try {
+        const size = 48;
+        const half = size * 0.5;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const sctx = c.getContext('2d');
+        if (!sctx || typeof sctx.createRadialGradient !== 'function') return null;
+        const grad = sctx.createRadialGradient(half, half, 0.5, half, half, half);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+        grad.addColorStop(0.28, 'rgba(186, 230, 253, 0.85)');
+        grad.addColorStop(0.55, 'rgba(34, 211, 238, 0.42)');
+        grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        sctx.fillStyle = grad;
+        sctx.beginPath();
+        sctx.arc(half, half, half, 0, Math.PI * 2);
+        sctx.fill();
+        this._pulseSprite = c;
+      } catch (_) {
+        this._pulseSprite = null;
+      }
+      return this._pulseSprite;
     }
 
     initialize(options) {
@@ -364,7 +398,8 @@
     }
 
     getEnergyPulses(elapsedOverride) {
-      const pulses = [];
+      const pulses = this._pulsesOut;
+      pulses.length = 0;
       if (!this.active || !this.effectsEnabled || this.segments.length === 0 || this.totalDistance <= 1e-3) {
         return pulses;
       }
@@ -379,6 +414,7 @@
 
       let segIndex = 0;
       let segStartDist = 0;
+      let count = 0;
 
       for (let d = phaseOffset; d <= this.totalDistance; d += spacing) {
         while (
@@ -401,16 +437,22 @@
         const t = localDist / seg.length;
         const edgeFade = Math.min(1, Math.min(localDist, seg.length - localDist) / 14 + 0.35);
 
-        pulses.push({
-          x: seg.startX + dirX * localDist,
-          y: seg.startY + dirY * localDist,
-          dirX,
-          dirY,
-          segmentIndex: segIndex,
-          distanceAlongBeam: d,
-          t,
-          intensity: Math.max(0.35, Math.min(1, edgeFade)),
-        });
+        let slot = this._pulsePool[count];
+        if (!slot) {
+          slot = { x: 0, y: 0, dirX: 1, dirY: 0, segmentIndex: 0, distanceAlongBeam: 0, t: 0, intensity: 1 };
+          this._pulsePool[count] = slot;
+        }
+        slot.x = seg.startX + dirX * localDist;
+        slot.y = seg.startY + dirY * localDist;
+        slot.dirX = dirX;
+        slot.dirY = dirY;
+        slot.segmentIndex = segIndex;
+        slot.distanceAlongBeam = d;
+        slot.t = t;
+        slot.intensity = Math.max(0.35, Math.min(1, edgeFade));
+
+        pulses.push(slot);
+        count += 1;
       }
 
       return pulses;
@@ -502,34 +544,44 @@
       if (pulses.length === 0) return;
 
       const pSize = Math.max(6, this.pulseSize || 12);
+      const sprite = this.ensurePulseSprite();
+      const canBlitSprite = Boolean(sprite && typeof ctx.drawImage === 'function');
+      const auraR = pSize * 0.95;
+      const halfLen = pSize * 0.68;
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
       for (let i = 0; i < pulses.length; i++) {
         const pt = pulses[i];
-        const alpha = (0.52 + 0.25 * (boost || 0)) * pt.intensity;
+        const alpha = (0.55 + 0.25 * (boost || 0)) * pt.intensity;
 
-        // Soft circular traveling aura
-        const auraR = pSize * 0.95;
-        const grad = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, auraR);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.95, alpha * 1.25).toFixed(3)})`);
-        grad.addColorStop(0.35, `rgba(34, 211, 238, ${alpha.toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, auraR, 0, Math.PI * 2);
-        ctx.fill();
+        if (canBlitSprite) {
+          ctx.globalAlpha = Math.min(0.95, alpha);
+          ctx.drawImage(sprite, pt.x - auraR, pt.y - auraR, auraR * 2, auraR * 2);
+        } else {
+          const grad = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, auraR);
+          grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.95, alpha * 1.25).toFixed(3)})`);
+          grad.addColorStop(0.35, `rgba(34, 211, 238, ${alpha.toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, auraR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
-        // Compact bright filament streak aligned along propagation vector
-        const halfLen = pSize * 0.68;
-        ctx.strokeStyle = `rgba(224, 250, 255, ${Math.min(0.95, alpha * 1.15).toFixed(3)})`;
-        ctx.lineWidth = this.coreWidth * 1.35;
-        ctx.beginPath();
+      // Single batched path for crisp directional filament streaks
+      ctx.globalAlpha = 0.86;
+      ctx.strokeStyle = '#e0faff';
+      ctx.lineWidth = this.coreWidth * 1.35;
+      ctx.beginPath();
+      for (let i = 0; i < pulses.length; i++) {
+        const pt = pulses[i];
         ctx.moveTo(pt.x - pt.dirX * halfLen, pt.y - pt.dirY * halfLen);
         ctx.lineTo(pt.x + pt.dirX * halfLen, pt.y + pt.dirY * halfLen);
-        ctx.stroke();
       }
+      ctx.stroke();
 
       ctx.restore();
     }

@@ -90,12 +90,15 @@
 
       this.animationFrameId = null;
       this.isLoopRunning = false;
+      this.isInitialized = false;
       this.lastTimestamp = 0;
       this.elapsedTime = 0;
       this.onStateChange = null;
+      this._lastCanvasDpr = 0;
+      this._resizeRafId = null;
 
       this.boundHandleFrame = this.handleFrame.bind(this);
-      this.boundHandleResize = this.resizeCanvas.bind(this);
+      this.boundHandleResize = this.scheduleResize.bind(this);
       this.boundHandleVisibility = this.handleVisibilityChange.bind(this);
 
       if (this.scene && typeof this.scene.setCompletionCallback === 'function') {
@@ -112,11 +115,16 @@
 
     init(onStateChange) {
       this.onStateChange = onStateChange;
+      if (this.isInitialized) {
+        window.removeEventListener('resize', this.boundHandleResize);
+        document.removeEventListener('visibilitychange', this.boundHandleVisibility);
+      }
       this.initRenderCaches();
-      this.resizeCanvas();
+      this.resizeCanvas(true);
 
       window.addEventListener('resize', this.boundHandleResize);
       document.addEventListener('visibilitychange', this.boundHandleVisibility);
+      this.isInitialized = true;
 
       if (this.input) {
         this.input.attach();
@@ -132,8 +140,13 @@
 
     destroy() {
       this.stopLoop();
+      if (this._resizeRafId !== null) {
+        cancelAnimationFrame(this._resizeRafId);
+        this._resizeRafId = null;
+      }
       window.removeEventListener('resize', this.boundHandleResize);
       document.removeEventListener('visibilitychange', this.boundHandleVisibility);
+      this.isInitialized = false;
 
       if (this.input) {
         this.input.destroy();
@@ -1199,14 +1212,34 @@
     /* =========================================================
        Canvas Setup & Pre-Cached Static Assets
        ========================================================= */
-    resizeCanvas() {
+    scheduleResize() {
+      if (this._resizeRafId !== null) return;
+      this._resizeRafId = requestAnimationFrame(() => {
+        this._resizeRafId = null;
+        this.resizeCanvas(false);
+      });
+    }
+
+    resizeCanvas(force) {
       if (!this.canvas || !this.ctx) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, this.config.CANVAS.MAX_DPR);
       const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = this.config.CANVAS;
+      const targetW = LOGICAL_WIDTH * dpr;
+      const targetH = LOGICAL_HEIGHT * dpr;
 
-      this.canvas.width = LOGICAL_WIDTH * dpr;
-      this.canvas.height = LOGICAL_HEIGHT * dpr;
+      if (
+        !force &&
+        this._lastCanvasDpr === dpr &&
+        this.canvas.width === targetW &&
+        this.canvas.height === targetH
+      ) {
+        return;
+      }
+
+      this._lastCanvasDpr = dpr;
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       if (this.scene && this.scene.isInitialized) {
@@ -1501,9 +1534,13 @@
 
     renderEffectsLayer(ctx) {
       if (this.state.settings.ambientEffects) {
+        let lastFill = '';
         for (let i = 0; i < this.particles.length; i++) {
           const p = this.particles[i];
-          ctx.fillStyle = p.fillStyle;
+          if (p.fillStyle !== lastFill) {
+            ctx.fillStyle = p.fillStyle;
+            lastFill = p.fillStyle;
+          }
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
           ctx.fill();

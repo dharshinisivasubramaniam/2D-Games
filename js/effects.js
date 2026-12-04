@@ -34,6 +34,7 @@
 
       this.particles = [];
       this.effects = [];
+      this._freeParticles = [];
       this.reflectionKeys = new Set();
       this.paused = false;
     }
@@ -85,23 +86,22 @@
         return null;
       }
       const opts = options || {};
-      const particle = {
-        x: typeof opts.x === 'number' ? opts.x : 0,
-        y: typeof opts.y === 'number' ? opts.y : 0,
-        vx: typeof opts.vx === 'number' ? opts.vx : 0,
-        vy: typeof opts.vy === 'number' ? opts.vy : 0,
-        drag: typeof opts.drag === 'number' ? opts.drag : 0.92,
-        radius: typeof opts.radius === 'number' ? opts.radius : 1.8,
-        age: 0,
-        duration:
-          typeof opts.duration === 'number' && opts.duration > 0
-            ? opts.duration
-            : this.sparkLifetime,
-        color: opts.color || '#e0faff',
-        rgb: opts.rgb || '34, 211, 238',
-        alpha: typeof opts.alpha === 'number' ? opts.alpha : 0.92,
-        finished: false,
-      };
+      const particle = this._freeParticles.pop() || {};
+      particle.x = typeof opts.x === 'number' ? opts.x : 0;
+      particle.y = typeof opts.y === 'number' ? opts.y : 0;
+      particle.vx = typeof opts.vx === 'number' ? opts.vx : 0;
+      particle.vy = typeof opts.vy === 'number' ? opts.vy : 0;
+      particle.drag = typeof opts.drag === 'number' ? opts.drag : 0.92;
+      particle.radius = typeof opts.radius === 'number' ? opts.radius : 1.8;
+      particle.age = 0;
+      particle.duration =
+        typeof opts.duration === 'number' && opts.duration > 0
+          ? opts.duration
+          : this.sparkLifetime;
+      particle.color = opts.color || '#e0faff';
+      particle.rgb = opts.rgb || '34, 211, 238';
+      particle.alpha = typeof opts.alpha === 'number' ? opts.alpha : 0.92;
+      particle.finished = false;
       this.particles.push(particle);
       return particle;
     }
@@ -337,7 +337,13 @@
         if (pt.age >= pt.duration) {
           pt.age = pt.duration;
           pt.finished = true;
-          this.particles.splice(i, 1);
+          const last = this.particles.pop();
+          if (i < this.particles.length) {
+            this.particles[i] = last;
+          }
+          if (this._freeParticles.length < this.maxParticles) {
+            this._freeParticles.push(pt);
+          }
           continue;
         }
         pt.x += pt.vx * deltaTime;

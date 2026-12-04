@@ -1,14 +1,14 @@
 /**
  * Laser Viaduct — Configuration & Level Definitions
- * Phase 17: Visual polish, luminous shaders, and responsive screen transitions.
+ * Phase 18: Performance optimization, object pooling, and render caching.
  */
 (function (global) {
   'use strict';
 
   const CONFIG = Object.freeze({
     TITLE: 'LASER VIADUCT',
-    VERSION: '0.17.0',
-    PHASE_LABEL: 'PHASE 17 — VISUAL POLISH',
+    VERSION: '0.18.0',
+    PHASE_LABEL: 'PHASE 18 — PERFORMANCE OPTIMIZATION',
 
     CANVAS: Object.freeze({
       LOGICAL_WIDTH: 1280,

@@ -77,6 +77,8 @@
       // Pre-allocated board bounds for ray termination
       this.boardBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
       this.lastGeometrySignature = '';
+      this._shadowBumpers = [];
+      this._reflectionPreviewCache = { key: '', value: null };
 
       // Extensible registries for entities, colliders, and effects
       this.entities = [];
@@ -1465,6 +1467,14 @@
             ? (this.dragState.isValid ? this.dragState.snapY : this.dragState.previewY)
             : target.position.y);
 
+      const cacheKey =
+        `${target.id || 'B'}|${originX.toFixed(1)},${originY.toFixed(1)}|` +
+        `${Math.round(target.rotation || 0)}|${useCandidate ? 1 : 0}|${candValid ? 1 : 0}|` +
+        `${this.lastGeometrySignature}`;
+      if (this._reflectionPreviewCache.key === cacheKey && this._reflectionPreviewCache.value) {
+        return this._reflectionPreviewCache.value;
+      }
+
       const basePreview = {
         active: true,
         bumper: target,
@@ -1501,9 +1511,10 @@
           height: target.height,
           rotation: target.rotation,
         };
-        const shadowList = [];
+        const shadowList = this._shadowBumpers;
+        shadowList.length = this.bumpers.length;
         for (let i = 0; i < this.bumpers.length; i++) {
-          shadowList.push(this.bumpers[i] === target ? shadowBumper : this.bumpers[i]);
+          shadowList[i] = this.bumpers[i] === target ? shadowBumper : this.bumpers[i];
         }
         this.previewLaser.initialize({
           origin: this.emitter.getNozzlePosition(),
@@ -1547,6 +1558,8 @@
         }
       }
 
+      this._reflectionPreviewCache.key = cacheKey;
+      this._reflectionPreviewCache.value = basePreview;
       return basePreview;
     }
 
@@ -2307,6 +2320,11 @@
       this.effects.length = 0;
       this.successParticles.length = 0;
       this.lastGeometrySignature = '';
+      this._shadowBumpers.length = 0;
+      if (this._reflectionPreviewCache) {
+        this._reflectionPreviewCache.key = '';
+        this._reflectionPreviewCache.value = null;
+      }
       this.clearBumperFeedback();
       this.hoveredCell.active = false;
       this.hoveredCell.col = -1;
